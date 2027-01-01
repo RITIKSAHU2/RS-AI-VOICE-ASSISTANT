@@ -616,12 +616,29 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
     var endpoint by remember { mutableStateOf(prefs.getString("worker_url", "").orEmpty()) }
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("ऑनलाइन AI से बात करने के लिए अपना Worker URL सेव करें।") }
-    var conversation by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    val conversation = remember { mutableStateListOf<Pair<String, String>>().apply {
+        prefs.getString("chat_history", "").orEmpty().split("\u001E").filter { it.contains("\u001F") }.takeLast(40).forEach {
+            val parts = it.split("\u001F", limit = 2)
+            add(parts[0] to parts[1])
+        }
+    } }
+    var mode by remember { mutableStateOf("General AI") }
     var loading by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("RS AI • GENERATIVE CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Hindi / English • Study • GK • Translation", color = Muted, fontSize = 11.sp)
+        Text("Hindi / English • Study • Translation • Quiz • Writing", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("General AI", "Study", "Translate").forEach { item ->
+                Button(onClick = { mode = item }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(item, fontSize = 10.sp) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Summarize", "Quiz", "Writing").forEach { item ->
+                Button(onClick = { mode = item }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(item, fontSize = 10.sp) }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(14.dp)) {
@@ -666,7 +683,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
         OutlinedTextField(
             value = question,
             onValueChange = { question = it.take(2000) },
-            label = { Text("अपना सवाल लिखें") },
+            label = { Text("$mode में सवाल या text लिखें") },
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
             maxLines = 4
@@ -680,6 +697,15 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                     answer = "पहले Cloudflare Worker URL सेव करें।"
                 } else if (q.isNotEmpty() && !loading) {
                     val contextPrompt = buildString {
+                        append("You are RS AI, a safe educational assistant for a teenager. Never ask for passwords, OTPs or private information. ")
+                        append(when (mode) {
+                            "Study" -> "Explain simply in Hindi with definition, key points and an example. "
+                            "Translate" -> "Translate Hindi to English or English to Hindi. Give only the translation. "
+                            "Summarize" -> "Summarize the supplied text in simple Hindi with key points. "
+                            "Quiz" -> "Create five practice questions on this topic and provide answers after them. "
+                            "Writing" -> "Create a clear, polite useful draft without inventing facts. "
+                            else -> "Answer helpfully in simple Hindi or English. "
+                        })
                         conversation.takeLast(5).forEach { (oldQ, oldA) ->
                             append("User: ").append(oldQ).append("\nAssistant: ").append(oldA).append("\n")
                         }
@@ -689,7 +715,9 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                     question = ""
                     onAskAi(url, contextPrompt) { response ->
                         answer = response
-                        conversation = (conversation + (q to response)).takeLast(20)
+                        conversation.add(q to response)
+                        while (conversation.size > 40) conversation.removeAt(0)
+                        prefs.edit().putString("chat_history", conversation.joinToString("\u001E") { it.first + "\u001F" + it.second }).apply()
                         loading = false
                         onSpeak(response)
                     }
