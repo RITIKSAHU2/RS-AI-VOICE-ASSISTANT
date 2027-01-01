@@ -46,7 +46,12 @@ public class WakeWordService extends Service implements RecognitionListener {
         if (found && System.currentTimeMillis() - lastTrigger > 8000) {
             lastTrigger = System.currentTimeMillis();
             Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-            if (launch != null) { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); launch.putExtra("rs_wake_word_triggered", true); startActivity(launch); }
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                launch.putExtra("rs_wake_word_triggered", true);
+                stopSelf();
+                startActivity(launch);
+            }
         }
         restart();
     }
