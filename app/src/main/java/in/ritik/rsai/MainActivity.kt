@@ -538,7 +538,7 @@ class MainActivity : ComponentActivity() {
             listOf("youtube में ", "यूट्यूब में ", "youtube पर ", "यूट्यूब पर ", "youtube search ", "यूट्यूब सर्च ").any { q.startsWith(it) } -> {
                 val prefix = listOf("youtube में ", "यूट्यूब में ", "youtube पर ", "यूट्यूब पर ", "youtube search ", "यूट्यूब सर्च ").first { q.startsWith(it) }
                 val searchText = input.substring(prefix.length).trim()
-                    .replace(Regex("(?i)\\\\s*(लगाओ|चलाओ|खोजो|सर्च करो|search|play)$"), "").trim()
+                    .replace(Regex("(?i)\\s*(लगाओ|चलाओ|खोजो|सर्च करो|search|play)$"), "").trim()
                 if (searchText.isBlank()) "YouTube पर क्या खोजना है, वह भी बोलें।"
                 else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(searchText))), "YouTube में $searchText खोज")
             }
@@ -548,7 +548,7 @@ class MainActivity : ComponentActivity() {
             listOf("maps में ", "मैप्स में ", "google maps में ", "नक्शे में ").any { q.startsWith(it) } -> {
                 val prefix = listOf("maps में ", "मैप्स में ", "google maps में ", "नक्शे में ").first { q.startsWith(it) }
                 val place = input.substring(prefix.length).trim()
-                    .replace(Regex("(?i)\\\\s*(खोजो|ढूंढो|दिखाओ|search|खोलो)$"), "").trim()
+                    .replace(Regex("(?i)\\s*(खोजो|ढूंढो|दिखाओ|search|खोलो)$"), "").trim()
                 if (place.isBlank()) "Maps में कौन-सी जगह खोजनी है?"
                 else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(place))), "Maps में $place")
             }
