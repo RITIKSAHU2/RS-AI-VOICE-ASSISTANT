@@ -61,6 +61,7 @@ private val Panel = Color(0xFF18233D)
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var speechRate = 1.0f
+    private var speechPitch = 1.0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,15 +69,14 @@ class MainActivity : ComponentActivity() {
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("hi", "IN")
                 tts?.setSpeechRate(speechRate)
+                tts?.setPitch(speechPitch)
             }
         }
         setContent {
             RsAiApp(
                 onSpeak = { speak(it) },
-                onSpeechRateChange = { rate ->
-                    speechRate = rate
-                    tts?.setSpeechRate(rate)
-                }
+                onSpeechRateChange = { rate -> speechRate = rate; tts?.setSpeechRate(rate) },
+                onStopSpeaking = { tts?.stop() }
             )
         }
     }
@@ -94,13 +94,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit) {
+private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit, onStopSpeaking: () -> Unit) {
     var assistantOn by remember { mutableStateOf(true) }
     var wakeWordOn by remember { mutableStateOf(false) }
     var recognizedText by remember { mutableStateOf("नमस्ते! मैं RS AI हूँ।") }
     var listening by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf("Home") }
     var speechRate by remember { mutableStateOf(1.0f) }
+    var speechLanguage by remember { mutableStateOf("hi-IN") }
     val history = remember { mutableStateListOf<String>() }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -147,10 +148,10 @@ private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Un
                         wakeWordOn = wakeWordOn,
                         onWakeWordChange = { wakeWordOn = it },
                         speechRate = speechRate,
-                        onRateChange = {
-                            speechRate = it
-                            onSpeechRateChange(it)
-                        }
+                        onRateChange = { speechRate = it; onSpeechRateChange(it) },
+                        speechLanguage = speechLanguage,
+                        onLanguageChange = { speechLanguage = it },
+                        onStopSpeaking = onStopSpeaking
                     )
                     "History" -> HistoryPage(history)
                     else -> HomePage(
@@ -162,7 +163,7 @@ private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Un
                                 listening = true
                                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
                                     putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से बोलकर पूछें")
                                 }
                                 try {
@@ -264,7 +265,10 @@ private fun SettingsPage(
     wakeWordOn: Boolean,
     onWakeWordChange: (Boolean) -> Unit,
     speechRate: Float,
-    onRateChange: (Float) -> Unit
+    onRateChange: (Float) -> Unit,
+    speechLanguage: String,
+    onLanguageChange: (String) -> Unit,
+    onStopSpeaking: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text("SETTINGS", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -285,7 +289,13 @@ private fun SettingsPage(
             }
         }
         Spacer(Modifier.height(14.dp))
-        InfoCard("Language", "अभी voice recognition Hindi (hi-IN) पर सेट है। English और Hinglish support अगले voice-engine चरण में जोड़ा जाएगा।")
+        Text("Speech Language", color = Color.White, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onLanguageChange("hi-IN") }) { Text("हिंदी") }
+            Button(onClick = { onLanguageChange("en-IN") }) { Text("English") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onStopSpeaking, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))) { Text("STOP VOICE") }
         Spacer(Modifier.height(10.dp))
         InfoCard("Privacy", "माइक केवल TAP TO TALK दबाने पर speech recognition के लिए उपयोग होता है। Background listening अभी चालू नहीं है।")
     }
