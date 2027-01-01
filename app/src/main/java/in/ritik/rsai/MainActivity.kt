@@ -1,4 +1,4 @@
-package in.ritik.rsai
+package `in`.ritik.rsai
 
 import android.content.Intent
 import android.os.Bundle
