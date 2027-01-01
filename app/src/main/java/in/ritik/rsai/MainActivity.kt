@@ -319,6 +319,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onSpeak: (String) -> U
                         onPreviewVoice = { onSpeak(if (speechLanguage == "hi-IN") "नमस्ते! यह RS AI की चुनी हुई आवाज़ का नमूना है।" else "Hello! This is a preview of the selected RS AI voice.") }
                     )
                     "History" -> HistoryPage(history)
+                    "AI Chat" -> AiChatPage(onSpeak = onSpeak)
                     else -> HomePage(
                         assistantOn = assistantOn,
                         listening = listening,
@@ -353,6 +354,9 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onSpeak: (String) -> U
                     }
                     NavItem("History", currentPage == "History", { currentPage = "History" }) {
                         Icon(Icons.Default.History, contentDescription = null)
+                    }
+                    NavItem("AI", currentPage == "AI Chat", { currentPage = "AI Chat" }) {
+                        Text("AI", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                     NavItem("Settings", currentPage == "Settings", { currentPage = "Settings" }) {
                         Icon(Icons.Default.Settings, contentDescription = null)
@@ -564,6 +568,86 @@ private fun VoiceSecuritySection(
             }
             Text("Credentials Android Keystore key से सुरक्षित HMAC रूप में रखे जाते हैं; plain text में सेव नहीं होते।", color = Muted, fontSize = 10.sp)
         }
+    }
+}
+
+@Composable
+private fun AiChatPage(onSpeak: (String) -> Unit) {
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("नमस्ते! यहाँ आप पढ़ाई, सामान्य ज्ञान और छोटे अनुवाद के लिए सवाल लिख सकते हैं।") }
+    var conversation by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+
+    fun respond(input: String): String {
+        val q = input.lowercase(Locale.ROOT).trim()
+        return when {
+            q.contains("translate") || q.contains("अनुवाद") || q.contains("meaning") || q.contains("मतलब") -> {
+                val phrase = q.substringAfter("to hindi", q.substringAfter("in hindi", q.substringAfter("अनुवाद", q.substringAfter("मतलब", "")))).trim()
+                val known = mapOf(
+                    "hello" to "नमस्ते", "thank you" to "धन्यवाद", "good morning" to "सुप्रभात",
+                    "how are you" to "आप कैसे हैं?", "computer" to "संगणक", "education" to "शिक्षा",
+                    "knowledge" to "ज्ञान", "friend" to "मित्र", "water" to "पानी", "book" to "किताब"
+                )
+                val key = phrase.ifBlank { q.removePrefix("translate").trim() }
+                known[key] ?: "यह शब्द मेरी छोटी ऑफलाइन शब्द-सूची में नहीं है। बेहतर अनुवाद के लिए ऑनलाइन AI सेवा जोड़नी होगी।"
+            }
+            q.contains("what is") || q.contains("क्या है") || q.contains("define") || q.contains("परिभाषा") -> {
+                when {
+                    q.contains("computer") -> "Computer एक electronic device है जो data को input के रूप में लेता है, उसे process करता है और output देता है।"
+                    q.contains("algorithm") || q.contains("एल्गोरिदम") -> "Algorithm किसी समस्या को हल करने के लिए क्रमबद्ध और स्पष्ट steps का समूह होता है।"
+                    q.contains("data structure") || q.contains("डेटा स्ट्रक्चर") -> "Data Structure डेटा को व्यवस्थित रखने का तरीका है, ताकि उसे आसानी से access और modify किया जा सके।"
+                    q.contains("ai") || q.contains("एआई") -> "Artificial Intelligence (AI) ऐसी तकनीक है जिसमें कंप्यूटर सिस्टम सीखने, भाषा समझने और निर्णय जैसे काम करने में सक्षम बनाए जाते हैं।"
+                    else -> "मैं इस विषय पर ऑफलाइन सीमित जानकारी दे सकता हूँ। विस्तृत और नए जवाबों के लिए ऑनलाइन Generative AI backend जोड़ना बाकी है।"
+                }
+            }
+            q.contains("study") || q.contains("पढ़ाई") || q.contains("notes") || q.contains("नोट्स") -> "पढ़ाई का आसान तरीका: पहले Definition लिखें, फिर मुख्य points, एक छोटा Example और अंत में Diagram या सारांश। सवाल का विषय बताइए।"
+            q.isBlank() -> "कृपया अपना सवाल लिखें।"
+            else -> "मैंने आपका सवाल समझने की कोशिश की। अभी यह Offline AI Assist मोड है; असली Generative AI के लिए सुरक्षित cloud backend/API connection अभी जोड़ना बाकी है।"
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Text("RS AI • SMART CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("Study help • General knowledge • Translation", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("AI ASSIST", color = Cyan, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(answer, color = Color.White, fontSize = 14.sp)
+                conversation.takeLast(8).forEach { pair ->
+                    Spacer(Modifier.height(10.dp))
+                    Text("आप: ${pair.first}", color = Gold, fontSize = 12.sp)
+                    Text("RS AI: ${pair.second}", color = Color.White, fontSize = 13.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = question,
+            onValueChange = { question = it },
+            label = { Text("अपना सवाल लिखें") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 4
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                val q = question.trim()
+                if (q.isNotEmpty()) {
+                    val a = respond(q)
+                    answer = a
+                    conversation = (conversation + (q to a)).takeLast(20)
+                    question = ""
+                    onSpeak(a)
+                }
+            },
+            enabled = question.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))
+        ) { Text("ASK RS AI") }
+        Spacer(Modifier.height(10.dp))
+        Text("ध्यान दें: यह शुरुआती offline सहायता है, cloud Generative AI अभी कनेक्ट नहीं है।", color = Muted, fontSize = 10.sp)
     }
 }
 
