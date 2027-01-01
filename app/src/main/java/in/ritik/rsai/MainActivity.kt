@@ -172,6 +172,39 @@ class MainActivity : ComponentActivity() {
         val q = input.lowercase(Locale.ROOT).trim()
         val now = java.util.Calendar.getInstance()
         val featurePrefs = getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE)
+        // Persistent voice task manager: tasks are stored locally on this device.
+        val taskList = featurePrefs.getString("voice_tasks", "").orEmpty()
+            .split("\u001E").filter { it.isNotBlank() }.toMutableList()
+        if (q.startsWith("टास्क जोड़ो ") || q.startsWith("add task ")) {
+            val task = input.substringAfter(" ", "").trim().replace("\u001E", " ").replace("\u001F", " ")
+            if (task.isBlank()) return "टास्क का नाम भी बोलें। उदाहरण: टास्क जोड़ो Maths revision"
+            taskList.add(task)
+            featurePrefs.edit().putString("voice_tasks", taskList.takeLast(100).joinToString("\u001E")).apply()
+            return "टास्क सेव हो गया। कुल ${taskList.size.coerceAtMost(100)} टास्क सूची में हैं।"
+        }
+        if (q.contains("मेरे टास्क दिखाओ") || q.contains("टास्क लिस्ट") || q.contains("list tasks") || q.contains("show my tasks")) {
+            return if (taskList.isEmpty()) "अभी कोई टास्क सेव नहीं है। नया टास्क जोड़ने के लिए बोलें: टास्क जोड़ो, फिर उसका नाम।"
+            else "आपके टास्क: " + taskList.mapIndexed { i, item -> "${i + 1}. $item" }.joinToString("। ")
+        }
+        if (q.startsWith("टास्क पूरा करो ") || q.startsWith("complete task ")) {
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull()
+            if (number == null || number !in 1..taskList.size) return "सही टास्क नंबर बोलें। पहले मेरे टास्क दिखाओ कहें।"
+            val completed = taskList.removeAt(number - 1)
+            featurePrefs.edit().putString("voice_tasks", taskList.joinToString("\u001E"))
+                .putString("completed_tasks", (featurePrefs.getString("completed_tasks", "").orEmpty() + "\u001E" + completed).takeLast(6000)).apply()
+            return "टास्क पूरा मार्क कर दिया: $completed"
+        }
+        if (q.startsWith("टास्क हटाओ ") || q.startsWith("delete task ")) {
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull()
+            if (number == null || number !in 1..taskList.size) return "हटाने के लिए सही टास्क नंबर बोलें।"
+            val removed = taskList.removeAt(number - 1)
+            featurePrefs.edit().putString("voice_tasks", taskList.joinToString("\u001E")).apply()
+            return "टास्क हटा दिया: $removed"
+        }
+        if (q.contains("सभी टास्क हटाओ") || q.contains("clear all tasks")) {
+            featurePrefs.edit().remove("voice_tasks").apply()
+            return "सभी pending टास्क हटा दिए गए।"
+        }
         val savedCommands = featurePrefs.getString("custom_commands", "").orEmpty()
             .split("\u001E").filter { it.contains("\u001F") }
         if (q.contains("मेरी कमांड दिखाओ") || q.contains("list my commands")) {
@@ -205,6 +238,18 @@ class MainActivity : ComponentActivity() {
         }?.let { return it.substringAfter("\u001F", "") }
         val legacyCustom = featurePrefs.getString("custom_command", "").orEmpty().split("\u001F", limit = 2)
         if (legacyCustom.size == 2 && legacyCustom[0].isNotBlank() && q.contains(legacyCustom[0].lowercase(Locale.ROOT))) return legacyCustom[1]
+        if (q.contains("सभी नोट हटाओ") || q.contains("clear all notes")) {
+            featurePrefs.edit().remove("voice_notes").apply()
+            return "सभी voice notes हटा दिए गए।"
+        }
+        if (q.contains("आखिरी नोट पढ़ो") || q.contains("read last note")) {
+            val last = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }.lastOrNull()
+            return last?.let { "आपका आखिरी नोट: $it" } ?: "अभी कोई voice note सेव नहीं है।"
+        }
+        if (q.contains("नोट्स की संख्या") || q.contains("count notes")) {
+            val count = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").count { it.isNotBlank() }
+            return "आपके पास $count voice notes सेव हैं।"
+        }
         if (q.startsWith("नोट खोजो ") || q.startsWith("search notes ")) {
             val term = input.substringAfter(" ").trim()
             val matches = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E")
