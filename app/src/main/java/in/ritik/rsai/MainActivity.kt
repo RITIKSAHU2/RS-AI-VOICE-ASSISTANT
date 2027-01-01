@@ -65,6 +65,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 
 private val Night = Color(0xFF080D1C)
 private val Gold = Color(0xFFFFD477)
@@ -106,6 +109,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             RsAiApp(
                 onProcessCommand = { processOfflineCommand(it) },
+                onAskAi = { endpoint, prompt, callback -> askGenerativeAi(endpoint, prompt) { result -> runOnUiThread { callback(result) } } },
                 onSpeak = { speak(it) },
                 onSpeechRateChange = { rate -> speechRate = rate; tts?.setSpeechRate(rate) },
                 onSpeechPitchChange = { pitch -> speechPitch = pitch; tts?.setPitch(pitch) },
@@ -210,6 +214,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun askGenerativeAi(endpoint: String, prompt: String, callback: (String) -> Unit) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            val result = try {
+                val url = URL(endpoint.trim().trimEnd('/') + "/chat")
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 45000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val payload = JSONObject().put("message", prompt).toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code in 200..299) {
+                    val json = JSONObject(body)
+                    json.optString("response").ifBlank { "AI से जवाब नहीं मिला।" }
+                } else {
+                    "AI सेवा से जवाब नहीं मिला (HTTP $code)। बाद में फिर कोशिश करें।"
+                }
+            } catch (_: java.net.SocketTimeoutException) {
+                "AI सेवा का जवाब आने में अधिक समय लगा। इंटरनेट जाँचकर दोबारा कोशिश करें।"
+            } catch (_: Exception) {
+                "AI सेवा से कनेक्शन नहीं हो पाया। Worker URL और इंटरनेट जाँचें।"
+            } finally {
+                connection?.disconnect()
+            }
+            callback(result)
+        }.start()
+    }
+
     private fun openExternal(intent: Intent, label: String): String {
         return try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -233,7 +271,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RsAiApp(onProcessCommand: (String) -> String, onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
+private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, String, (String) -> Unit) -> Unit, onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
     onSpeechPitchChange: (Float) -> Unit,
     onStopSpeaking: () -> Unit,
     voiceOptions: () -> List<VoiceOption>,
@@ -319,7 +357,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onSpeak: (String) -> U
                         onPreviewVoice = { onSpeak(if (speechLanguage == "hi-IN") "नमस्ते! यह RS AI की चुनी हुई आवाज़ का नमूना है।" else "Hello! This is a preview of the selected RS AI voice.") }
                     )
                     "History" -> HistoryPage(history)
-                    "AI Chat" -> AiChatPage(onSpeak = onSpeak)
+                    "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi)
                     else -> HomePage(
                         assistantOn = assistantOn,
                         listening = listening,
@@ -572,59 +610,62 @@ private fun VoiceSecuritySection(
 }
 
 @Composable
-private fun AiChatPage(onSpeak: (String) -> Unit) {
+private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (String) -> Unit) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE) }
+    var endpoint by remember { mutableStateOf(prefs.getString("worker_url", "").orEmpty()) }
     var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("नमस्ते! यहाँ आप पढ़ाई, सामान्य ज्ञान और छोटे अनुवाद के लिए सवाल लिख सकते हैं।") }
+    var answer by remember { mutableStateOf("ऑनलाइन AI से बात करने के लिए अपना Worker URL सेव करें।") }
     var conversation by remember { mutableStateOf(listOf<Pair<String, String>>()) }
-
-    fun respond(input: String): String {
-        val q = input.lowercase(Locale.ROOT).trim()
-        return when {
-            q.contains("translate") || q.contains("अनुवाद") || q.contains("meaning") || q.contains("मतलब") -> {
-                val phrase = q.substringAfter("to hindi", q.substringAfter("in hindi", q.substringAfter("अनुवाद", q.substringAfter("मतलब", "")))).trim()
-                val known = mapOf(
-                    "hello" to "नमस्ते", "thank you" to "धन्यवाद", "good morning" to "सुप्रभात",
-                    "how are you" to "आप कैसे हैं?", "computer" to "संगणक", "education" to "शिक्षा",
-                    "knowledge" to "ज्ञान", "friend" to "मित्र", "water" to "पानी", "book" to "किताब"
-                )
-                val key = phrase.ifBlank { q.removePrefix("translate").trim() }
-                known[key] ?: "यह शब्द मेरी छोटी ऑफलाइन शब्द-सूची में नहीं है। बेहतर अनुवाद के लिए ऑनलाइन AI सेवा जोड़नी होगी।"
-            }
-            q.contains("what is") || q.contains("क्या है") || q.contains("define") || q.contains("परिभाषा") -> {
-                when {
-                    q.contains("computer") -> "Computer एक electronic device है जो data को input के रूप में लेता है, उसे process करता है और output देता है।"
-                    q.contains("algorithm") || q.contains("एल्गोरिदम") -> "Algorithm किसी समस्या को हल करने के लिए क्रमबद्ध और स्पष्ट steps का समूह होता है।"
-                    q.contains("data structure") || q.contains("डेटा स्ट्रक्चर") -> "Data Structure डेटा को व्यवस्थित रखने का तरीका है, ताकि उसे आसानी से access और modify किया जा सके।"
-                    q.contains("ai") || q.contains("एआई") -> "Artificial Intelligence (AI) ऐसी तकनीक है जिसमें कंप्यूटर सिस्टम सीखने, भाषा समझने और निर्णय जैसे काम करने में सक्षम बनाए जाते हैं।"
-                    else -> "मैं इस विषय पर ऑफलाइन सीमित जानकारी दे सकता हूँ। विस्तृत और नए जवाबों के लिए ऑनलाइन Generative AI backend जोड़ना बाकी है।"
-                }
-            }
-            q.contains("study") || q.contains("पढ़ाई") || q.contains("notes") || q.contains("नोट्स") -> "पढ़ाई का आसान तरीका: पहले Definition लिखें, फिर मुख्य points, एक छोटा Example और अंत में Diagram या सारांश। सवाल का विषय बताइए।"
-            q.isBlank() -> "कृपया अपना सवाल लिखें।"
-            else -> "मैंने आपका सवाल समझने की कोशिश की। अभी यह Offline AI Assist मोड है; असली Generative AI के लिए सुरक्षित cloud backend/API connection अभी जोड़ना बाकी है।"
-        }
-    }
+    var loading by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        Text("RS AI • SMART CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Study help • General knowledge • Translation", color = Muted, fontSize = 11.sp)
+        Text("RS AI • GENERATIVE CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("Hindi / English • Study • GK • Translation", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(14.dp)) {
-                Text("AI ASSIST", color = Cyan, fontWeight = FontWeight.Bold)
+                Text("CLOUD AI", color = Cyan, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text(answer, color = Color.White, fontSize = 14.sp)
-                conversation.takeLast(8).forEach { pair ->
+                conversation.takeLast(6).forEach { pair ->
                     Spacer(Modifier.height(10.dp))
                     Text("आप: ${pair.first}", color = Gold, fontSize = 12.sp)
                     Text("RS AI: ${pair.second}", color = Color.White, fontSize = 13.sp)
+                }
+                if (loading) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("RS AI जवाब तैयार कर रहा है…", color = Cyan, fontSize = 12.sp)
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
+            value = endpoint,
+            onValueChange = { endpoint = it },
+            label = { Text("Cloudflare Worker URL") },
+            placeholder = { Text("https://your-worker.workers.dev") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                val clean = endpoint.trim().trimEnd('/')
+                if (clean.startsWith("https://") && clean.endsWith(".workers.dev")) {
+                    endpoint = clean
+                    prefs.edit().putString("worker_url", clean).apply()
+                    answer = "Worker URL सेव हो गया। अब अपना सवाल पूछें।"
+                } else {
+                    answer = "कृपया सही HTTPS Cloudflare Worker URL डालें।"
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37547D))
+        ) { Text("SAVE AI SERVER URL") }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
             value = question,
-            onValueChange = { question = it },
+            onValueChange = { question = it.take(2000) },
             label = { Text("अपना सवाल लिखें") },
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
@@ -634,20 +675,32 @@ private fun AiChatPage(onSpeak: (String) -> Unit) {
         Button(
             onClick = {
                 val q = question.trim()
-                if (q.isNotEmpty()) {
-                    val a = respond(q)
-                    answer = a
-                    conversation = (conversation + (q to a)).takeLast(20)
+                val url = endpoint.trim().trimEnd('/')
+                if (!url.startsWith("https://") || !url.endsWith(".workers.dev")) {
+                    answer = "पहले Cloudflare Worker URL सेव करें।"
+                } else if (q.isNotEmpty() && !loading) {
+                    val contextPrompt = buildString {
+                        conversation.takeLast(5).forEach { (oldQ, oldA) ->
+                            append("User: ").append(oldQ).append("\nAssistant: ").append(oldA).append("\n")
+                        }
+                        append("User: ").append(q)
+                    }
+                    loading = true
                     question = ""
-                    onSpeak(a)
+                    onAskAi(url, contextPrompt) { response ->
+                        answer = response
+                        conversation = (conversation + (q to response)).takeLast(20)
+                        loading = false
+                        onSpeak(response)
+                    }
                 }
             },
-            enabled = question.isNotBlank(),
+            enabled = question.isNotBlank() && !loading,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))
-        ) { Text("ASK RS AI") }
+        ) { Text(if (loading) "PLEASE WAIT…" else "ASK GENERATIVE AI") }
         Spacer(Modifier.height(10.dp))
-        Text("ध्यान दें: यह शुरुआती offline सहायता है, cloud Generative AI अभी कनेक्ट नहीं है।", color = Muted, fontSize = 10.sp)
+        Text("सवाल Cloudflare AI सेवा तक भेजा जाएगा। Password, OTP या निजी जानकारी न भेजें।", color = Muted, fontSize = 10.sp)
     }
 }
 
