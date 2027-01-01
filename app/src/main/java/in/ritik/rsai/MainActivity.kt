@@ -155,6 +155,47 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun processOfflineCommand(input: String): String {
+        val q = input.lowercase(Locale.ROOT).trim()
+        val now = java.util.Calendar.getInstance()
+        return when {
+            listOf("समय", "टाइम", "time", "बजे").any { q.contains(it) } -> {
+                val fmt = java.text.SimpleDateFormat("hh:mm a", Locale("hi", "IN"))
+                "अभी समय ${fmt.format(now.time)} है।"
+            }
+            listOf("तारीख", "आज कौन सा दिन", "date", "आज की डेट", "दिनांक").any { q.contains(it) } -> {
+                val fmt = java.text.SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("hi", "IN"))
+                "आज ${fmt.format(now.time)} है।"
+            }
+            listOf("बैटरी", "battery", "चार्ज कितना").any { q.contains(it) } -> {
+                val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                if (level >= 0 && scale > 0) "फ़ोन की बैटरी ${level * 100 / scale} प्रतिशत है।"
+                else "अभी बैटरी की जानकारी नहीं मिल पाई।"
+            }
+            listOf("वाई फाई", "वाईफाई", "wi-fi", "wifi").any { q.contains(it) } -> {
+                startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
+                "Wi-Fi Settings खोल रहा हूँ।"
+            }
+            listOf("ब्लूटूथ", "bluetooth").any { q.contains(it) } -> {
+                startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                "Bluetooth Settings खोल रहा हूँ।"
+            }
+            listOf("सेटिंग खोल", "सेटिंग्स खोल", "open settings", "फोन सेटिंग").any { q.contains(it) } -> {
+                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                "फ़ोन Settings खोल रहा हूँ।"
+            }
+            listOf("अलार्म खोल", "अलार्म लगाना", "alarm", "घड़ी खोल").any { q.contains(it) } -> {
+                startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
+                "Alarm स्क्रीन खोल रहा हूँ।"
+            }
+            listOf("नमस्ते", "हेलो", "hello", "hi ").any { q.contains(it) } -> "नमस्ते! बताइए, मैं आपकी क्या मदद करूँ?"
+            listOf("धन्यवाद", "थैंक यू", "thank you").any { q.contains(it) } -> "आपका स्वागत है!"
+            else -> "यह कमांड अभी मेरी ऑफलाइन सूची में नहीं है। समय, तारीख, बैटरी, Wi-Fi, Bluetooth, Settings या Alarm पूछकर देखें।"
+        }
+    }
+
     private fun speak(message: String) {
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "rs-ai-response")
     }
@@ -195,9 +236,10 @@ private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Un
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             ?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
-            recognizedText = spoken
-            history.add(0, spoken)
-            onSpeak("आपने कहा: $spoken")
+            val response = processOfflineCommand(spoken)
+            recognizedText = response
+            history.add(0, "आप: $spoken\\nRS AI: $response")
+            onSpeak(response)
         } else {
             recognizedText = "आवाज़ समझ नहीं आई। दोबारा कोशिश करें।"
         }
