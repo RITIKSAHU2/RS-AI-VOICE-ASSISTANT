@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                 onSpeechRateChange = { rate -> speechRate = rate; tts?.setSpeechRate(rate) },
                 onSpeechPitchChange = { pitch -> speechPitch = pitch; tts?.setPitch(pitch) },
                 onStopSpeaking = { tts?.stop() },
+                autoListenOnStart = intent.getBooleanExtra("rs_wake_word_triggered", false),
                 voiceOptions = { availableVoices },
                 selectedVoiceName = { selectedVoiceName },
                 onSelectVoice = { name ->
@@ -309,6 +310,7 @@ class MainActivity : ComponentActivity() {
 private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, String, (String) -> Unit) -> Unit, onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
     onSpeechPitchChange: (Float) -> Unit,
     onStopSpeaking: () -> Unit,
+    autoListenOnStart: Boolean,
     voiceOptions: () -> List<VoiceOption>,
     selectedVoiceName: () -> String,
     onSelectVoice: (String) -> Unit,
@@ -358,6 +360,25 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
             onSpeak(response)
         } else {
             recognizedText = "आवाज़ समझ नहीं आई। दोबारा कोशिश करें।"
+        }
+    }
+
+    LaunchedEffect(autoListenOnStart) {
+        if (autoListenOnStart && assistantOn) {
+            currentPage = "Home"
+            recognizedText = "Hey RS! बताइए, मैं सुन रहा हूँ…"
+            listening = true
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से अपना सवाल बोलें")
+            }
+            try {
+                speechLauncher.launch(request)
+            } catch (_: Exception) {
+                listening = false
+                recognizedText = "Speech Recognition उपलब्ध नहीं है।"
+            }
         }
     }
 
