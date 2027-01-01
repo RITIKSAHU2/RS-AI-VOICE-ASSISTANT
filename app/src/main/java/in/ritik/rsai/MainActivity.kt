@@ -305,7 +305,8 @@ class MainActivity : ComponentActivity() {
             return if (matches.isEmpty()) "$category category में कोई task नहीं मिला।" else matches.joinToString("। ")
         }
         if (q.startsWith("नोट नाम से सेव करो ") || q.startsWith("save named note ")) {
-            val rest = input.substringAfter(" ").substringAfter(" ").trim()
+            val prefix = if (q.startsWith("नोट नाम से सेव करो ")) "नोट नाम से सेव करो " else "save named note "
+            val rest = input.substring(prefix.length).trim()
             val splitAt = rest.indexOf(" : ")
             if (splitAt <= 0 || splitAt >= rest.length - 3) return "कमांड: save named note College : कल assignment जमा करना है"
             val name = rest.substring(0, splitAt).trim().take(50)
@@ -315,7 +316,8 @@ class MainActivity : ComponentActivity() {
             return "नोट '$name' नाम से सेव हो गया।"
         }
         if (q.startsWith("नाम वाला नोट पढ़ो ") || q.startsWith("read named note ")) {
-            val name = input.substringAfter(" ").substringAfter(" ").trim()
+            val prefix = if (q.startsWith("नाम वाला नोट पढ़ो ")) "नाम वाला नोट पढ़ो " else "read named note "
+            val name = input.substring(prefix.length).trim()
             val named = try { JSONObject(featurePrefs.getString("named_notes", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
             return if (named.has(name)) "$name: ${named.optString(name)}" else "इस नाम का नोट नहीं मिला।"
         }
