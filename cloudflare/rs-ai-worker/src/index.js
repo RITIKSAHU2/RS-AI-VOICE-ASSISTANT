@@ -28,17 +28,17 @@ export default {
       const body = await request.json();
       const message = typeof body.message === "string" ? body.message.trim() : "";
       if (!message) return json({ error: "Message is required" }, 400);
-      if (message.length > 3000) return json({ error: "Message is too long (max 3000 characters)" }, 413);
+      if (message.length > 8000) return json({ error: "Message is too long (max 8000 characters)" }, 413);
 
       const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
         messages: [
           {
             role: "system",
-            content: "You are RS AI, a helpful educational assistant. Reply in the language used by the user (Hindi or English). Explain concepts simply, help with study notes, general knowledge and translation. Be accurate, admit uncertainty, and do not invent facts. Keep answers clear and reasonably concise. Do not request passwords, OTPs, payment details, or private personal information. For medical, legal, or financial topics, provide general information only and encourage consulting a trusted adult or qualified professional."
+            content: "You are RS AI, a helpful educational assistant. Reply in the language used by the user (Hindi or English). Explain concepts simply, help with study notes, general knowledge and translation. Be accurate, admit uncertainty, and do not invent facts. Keep answers clear and reasonably concise. You do not have live web search, live weather, file access, image input, Android app-launching, or notification access in this Worker; never claim to have performed those actions. Analyze document or notification text only when the user pastes it into chat. Do not claim permanent memory; use only the conversation context supplied by the app. Do not request passwords, OTPs, payment details, or private personal information. For medical, legal, or financial topics, provide general information only and encourage consulting a trusted adult or qualified professional."
           },
           { role: "user", content: message }
         ],
-        max_tokens: 600,
+        max_tokens: 900,
         temperature: 0.5
       });
 
