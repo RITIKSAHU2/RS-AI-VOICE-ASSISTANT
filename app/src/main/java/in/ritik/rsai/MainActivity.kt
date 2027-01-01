@@ -535,6 +535,13 @@ class MainActivity : ComponentActivity() {
             listOf("कैमरा खोल", "कैमरा", "camera", "take a photo").any { q.contains(it) } -> {
                 openExternal(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), "कैमरा")
             }
+            listOf("youtube में ", "यूट्यूब में ", "youtube पर ", "यूट्यूब पर ", "youtube search ", "यूट्यूब सर्च ").any { q.startsWith(it) } -> {
+                val prefix = listOf("youtube में ", "यूट्यूब में ", "youtube पर ", "यूट्यूब पर ", "youtube search ", "यूट्यूब सर्च ").first { q.startsWith(it) }
+                val searchText = input.substring(prefix.length).trim()
+                    .replace(Regex("(?i)\\\\s*(लगाओ|चलाओ|खोजो|सर्च करो|search|play)$"), "").trim()
+                if (searchText.isBlank()) "YouTube पर क्या खोजना है, वह भी बोलें।"
+                else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(searchText))), "YouTube में $searchText खोज")
+            }
             listOf("यूट्यूब खोल", "यूट्यूब", "youtube").any { q.contains(it) } -> {
                 openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com")), "YouTube")
             }
@@ -550,6 +557,15 @@ class MainActivity : ComponentActivity() {
             listOf("मैसेज खोल", "messages", "संदेश खोल").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING), "Messages")
             listOf("फोन खोल", "डायलर खोल", "dialer", "phone app").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_DIAL), "Phone dialer")
             listOf("सेल्फी", "फ्रंट कैमरा", "front camera").any { q.contains(it) } -> openExternal(Intent("android.media.action.IMAGE_CAPTURE").putExtra("android.intent.extras.CAMERA_FACING", 1), "Front camera")
+            q.startsWith("ऐप खोलो ") || q.startsWith("app खोलो ") || q.startsWith("open app ") || q.startsWith("खोलो ") -> {
+                val appName = when {
+                    q.startsWith("ऐप खोलो ") -> input.substringAfter("ऐप खोलो ").trim()
+                    q.startsWith("app खोलो ") -> input.substringAfter("app खोलो ").trim()
+                    q.startsWith("open app ") -> input.substringAfter("open app ").trim()
+                    else -> input.substringAfter("खोलो ").trim()
+                }
+                launchInstalledAppByVoice(appName)
+            }
             listOf("नमस्ते", "हेलो", "hello", "hi ").any { q.contains(it) } -> "नमस्ते! बताइए, मैं आपकी क्या मदद करूँ?"
             listOf("धन्यवाद", "थैंक यू", "thank you").any { q.contains(it) } -> "आपका स्वागत है!"
             else -> "यह कमांड अभी मेरी ऑफलाइन सूची में नहीं है। समय, तारीख, बैटरी, Wi-Fi, Bluetooth, Settings या Alarm पूछकर देखें।"
@@ -679,6 +695,27 @@ class MainActivity : ComponentActivity() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         return openExternal(command, "MY DISCIPLINE command")
+    }
+
+    private fun launchInstalledAppByVoice(appName: String): String {
+        if (appName.isBlank()) return "किस ऐप को खोलना है, उसका नाम बोलें।"
+        return try {
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val matches = packageManager.queryIntentActivities(launcherIntent, 0)
+            val wanted = appName.trim().lowercase(Locale.ROOT)
+            val app = matches.firstOrNull {
+                it.loadLabel(packageManager).toString().trim().lowercase(Locale.ROOT) == wanted
+            } ?: matches.firstOrNull {
+                val label = it.loadLabel(packageManager).toString().trim().lowercase(Locale.ROOT)
+                label.startsWith(wanted) || wanted.startsWith(label)
+            }
+            if (app == null) return "इस नाम का ऐप नहीं मिला। ऐप का नाम साफ़ बोलकर फिर कोशिश करें।"
+            val launch = packageManager.getLaunchIntentForPackage(app.activityInfo.packageName)
+                ?: return "इस ऐप को सीधे खोलने की अनुमति उपलब्ध नहीं है।"
+            openExternal(launch, app.loadLabel(packageManager).toString())
+        } catch (_: Exception) {
+            "ऐप खोलने में समस्या आई।"
+        }
     }
 
     private fun openExternal(intent: Intent, label: String): String {
