@@ -17,6 +17,9 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
+    if (url.pathname === "/health" && request.method === "GET") {
+      return json({ status: "ok", service: "RS AI Worker" });
+    }
     if (url.pathname !== "/chat") return json({ error: "Not found" }, 404);
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
     if (!env.AI) return json({ error: "AI binding is not configured" }, 503);
