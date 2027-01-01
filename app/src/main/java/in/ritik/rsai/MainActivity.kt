@@ -800,9 +800,15 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     var wakeWordOn by remember { mutableStateOf(appPrefs.getBoolean("wake_word_on", false)) }
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && assistantOn) {
-            context.startForegroundService(Intent(context, WakeWordService::class.java))
-            wakeWordOn = true
-            appPrefs.edit().putBoolean("wake_word_on", true).apply()
+            try {
+                context.startForegroundService(Intent(context, WakeWordService::class.java))
+                wakeWordOn = true
+                appPrefs.edit().putBoolean("wake_word_on", true).apply()
+            } catch (_: Exception) {
+                wakeWordOn = false
+                appPrefs.edit().putBoolean("wake_word_on", false).apply()
+                recognizedText = "Hey RS सेवा शुरू नहीं हो सकी। फोन की माइक्रोफोन अनुमति और बैटरी सेटिंग जाँचें।"
+            }
         } else {
             wakeWordOn = false
             appPrefs.edit().putBoolean("wake_word_on", false).apply()
@@ -871,6 +877,29 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
         } else {
             recognizedText = "आवाज़ समझ नहीं आई। दोबारा कोशिश करें।"
         }
+        // The wake-word service pauses while the foreground speech recognizer handles the command.
+        // Resume it after the one-shot command capture finishes.
+        if (wakeWordOn && assistantOn &&
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try {
+                context.startForegroundService(Intent(context, WakeWordService::class.java))
+            } catch (_: Exception) {
+                recognizedText = "Hey RS सेवा फिर शुरू नहीं हो सकी। RS AI खोलकर Hey RS सेटिंग जाँचें।"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // Restore the user's saved choice when RS AI is opened again.
+        if (wakeWordOn && assistantOn &&
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try {
+                context.startForegroundService(Intent(context, WakeWordService::class.java))
+            } catch (_: Exception) {
+                wakeWordOn = false
+                appPrefs.edit().putBoolean("wake_word_on", false).apply()
+            }
+        }
     }
 
     LaunchedEffect(autoListenOnStart) {
@@ -924,9 +953,14 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                                 wakeWordOn = false
                                 appPrefs.edit().putBoolean("wake_word_on", false).apply()
                             } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                context.startForegroundService(Intent(context, WakeWordService::class.java))
-                                wakeWordOn = true
-                                appPrefs.edit().putBoolean("wake_word_on", true).apply()
+                                try {
+                                    context.startForegroundService(Intent(context, WakeWordService::class.java))
+                                    wakeWordOn = true
+                                    appPrefs.edit().putBoolean("wake_word_on", true).apply()
+                                } catch (_: Exception) {
+                                    wakeWordOn = false
+                                    appPrefs.edit().putBoolean("wake_word_on", false).apply()
+                                }
                             } else {
                                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
