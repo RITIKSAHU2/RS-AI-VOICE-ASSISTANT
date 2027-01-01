@@ -352,12 +352,35 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             ?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
-            val response = onProcessCommand(spoken)
-            recognizedText = response
-            history.add(0, "आप: $spoken\\nRS AI: $response")
-            while (history.size > 50) history.removeAt(history.lastIndex)
-            historyPrefs.edit().putString("items", history.joinToString("\u001F")).apply()
-            onSpeak(response)
+            val offlineResponse = onProcessCommand(spoken)
+            val notHandled = offlineResponse.startsWith("यह कमांड अभी मेरी ऑफलाइन सूची में नहीं है।")
+            if (notHandled) {
+                val cloudPrefs = context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE)
+                val endpoint = cloudPrefs.getString("worker_url", "").orEmpty().trim().trimEnd('/')
+                if (endpoint.startsWith("https://") && endpoint.endsWith(".workers.dev")) {
+                    recognizedText = "आपका सवाल समझ गया। AI जवाब तैयार कर रहा है…"
+                    onAskAi(endpoint, "आप RS AI हैं। सरल हिंदी में उपयोगी और सुरक्षित जवाब दें। उपयोगकर्ता का सवाल: $spoken") { aiResponse ->
+                        recognizedText = aiResponse
+                        history.add(0, "आप: $spoken\\nRS AI: $aiResponse")
+                        while (history.size > 50) history.removeAt(history.lastIndex)
+                        historyPrefs.edit().putString("items", history.joinToString("\u001F")).apply()
+                        onSpeak(aiResponse)
+                    }
+                } else {
+                    val response = "यह सवाल ऑनलाइन AI से पूछना होगा। पहले AI Chat में Cloudflare Worker URL सेव करें।"
+                    recognizedText = response
+                    history.add(0, "आप: $spoken\\nRS AI: $response")
+                    while (history.size > 50) history.removeAt(history.lastIndex)
+                    historyPrefs.edit().putString("items", history.joinToString("\u001F")).apply()
+                    onSpeak(response)
+                }
+            } else {
+                recognizedText = offlineResponse
+                history.add(0, "आप: $spoken\\nRS AI: $offlineResponse")
+                while (history.size > 50) history.removeAt(history.lastIndex)
+                historyPrefs.edit().putString("items", history.joinToString("\u001F")).apply()
+                onSpeak(offlineResponse)
+            }
         } else {
             recognizedText = "आवाज़ समझ नहीं आई। दोबारा कोशिश करें।"
         }
@@ -639,7 +662,7 @@ private fun SettingsPage(
                 }
             )
         }
-        InfoCard("Microphone privacy", "Hey RS चालू करने पर माइक्रोफोन foreground notification के साथ लगातार सुनता है। इसे बंद करने के लिए Hey RS switch OFF करें। Wake word मिलने पर ऐप खुलेगा; फिर TAP TO TALK दबाकर सवाल बोलें।")
+        InfoCard("Microphone privacy", "Hey RS चालू करने पर माइक्रोफोन foreground notification के साथ wake word सुनता है। Wake word मिलने पर ऐप अगला सवाल अपने आप सुनने की कोशिश करेगा। सामान्य सवालों के AI जवाब के लिए AI Chat में Cloudflare Worker URL सेव होना ज़रूरी है। इसे बंद करने के लिए Hey RS switch OFF करें।")
     }
 }
 
