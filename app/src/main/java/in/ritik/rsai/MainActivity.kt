@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             RsAiApp(
+                onProcessCommand = { processOfflineCommand(it) },
                 onSpeak = { speak(it) },
                 onSpeechRateChange = { rate -> speechRate = rate; tts?.setSpeechRate(rate) },
                 onSpeechPitchChange = { pitch -> speechPitch = pitch; tts?.setPitch(pitch) },
@@ -209,7 +210,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
+private fun RsAiApp(onProcessCommand: (String) -> String, onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
     onSpeechPitchChange: (Float) -> Unit,
     onStopSpeaking: () -> Unit,
     voiceOptions: () -> List<VoiceOption>,
@@ -236,7 +237,7 @@ private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Un
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             ?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
-            val response = processOfflineCommand(spoken)
+            val response = onProcessCommand(spoken)
             recognizedText = response
             history.add(0, "आप: $spoken\\nRS AI: $response")
             onSpeak(response)
