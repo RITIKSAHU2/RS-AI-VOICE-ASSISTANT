@@ -545,6 +545,13 @@ class MainActivity : ComponentActivity() {
             listOf("यूट्यूब खोल", "यूट्यूब", "youtube").any { q.contains(it) } -> {
                 openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com")), "YouTube")
             }
+            listOf("maps में ", "मैप्स में ", "google maps में ", "नक्शे में ").any { q.startsWith(it) } -> {
+                val prefix = listOf("maps में ", "मैप्स में ", "google maps में ", "नक्शे में ").first { q.startsWith(it) }
+                val place = input.substring(prefix.length).trim()
+                    .replace(Regex("(?i)\\\\s*(खोजो|ढूंढो|दिखाओ|search|खोलो)$"), "").trim()
+                if (place.isBlank()) "Maps में कौन-सी जगह खोजनी है?"
+                else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(place))), "Maps में $place")
+            }
             listOf("मैप खोल", "मैप्स", "नक्शा", "maps", "google maps").any { q.contains(it) } -> {
                 openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=nearby places")), "Google Maps")
             }
@@ -557,12 +564,16 @@ class MainActivity : ComponentActivity() {
             listOf("मैसेज खोल", "messages", "संदेश खोल").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING), "Messages")
             listOf("फोन खोल", "डायलर खोल", "dialer", "phone app").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_DIAL), "Phone dialer")
             listOf("सेल्फी", "फ्रंट कैमरा", "front camera").any { q.contains(it) } -> openExternal(Intent("android.media.action.IMAGE_CAPTURE").putExtra("android.intent.extras.CAMERA_FACING", 1), "Front camera")
-            q.startsWith("ऐप खोलो ") || q.startsWith("app खोलो ") || q.startsWith("open app ") || q.startsWith("खोलो ") -> {
+            q.startsWith("ऐप खोलो ") || q.startsWith("app खोलो ") || q.startsWith("open app ") || q.startsWith("खोलो ") ||
+                q.endsWith(" खोलो") || q.endsWith(" open") || q.endsWith(" launch") -> {
                 val appName = when {
                     q.startsWith("ऐप खोलो ") -> input.substringAfter("ऐप खोलो ").trim()
                     q.startsWith("app खोलो ") -> input.substringAfter("app खोलो ").trim()
                     q.startsWith("open app ") -> input.substringAfter("open app ").trim()
-                    else -> input.substringAfter("खोलो ").trim()
+                    q.startsWith("खोलो ") -> input.substringAfter("खोलो ").trim()
+                    q.endsWith(" खोलो") -> input.dropLast(" खोलो".length).trim()
+                    q.endsWith(" open") -> input.dropLast(" open".length).trim()
+                    else -> input.dropLast(" launch".length).trim()
                 }
                 launchInstalledAppByVoice(appName)
             }
@@ -700,9 +711,24 @@ class MainActivity : ComponentActivity() {
     private fun launchInstalledAppByVoice(appName: String): String {
         if (appName.isBlank()) return "किस ऐप को खोलना है, उसका नाम बोलें।"
         return try {
+            val aliases = mapOf(
+                "whatsapp" to "com.whatsapp", "व्हाट्सएप" to "com.whatsapp",
+                "instagram" to "com.instagram.android", "इंस्टाग्राम" to "com.instagram.android",
+                "youtube" to "com.google.android.youtube", "यूट्यूब" to "com.google.android.youtube",
+                "maps" to "com.google.android.apps.maps", "मैप्स" to "com.google.android.apps.maps",
+                "google maps" to "com.google.android.apps.maps",
+                "chrome" to "com.android.chrome", "क्रोम" to "com.android.chrome",
+                "gmail" to "com.google.android.gm", "जीमेल" to "com.google.android.gm",
+                "photos" to "com.google.android.apps.photos", "google photos" to "com.google.android.apps.photos"
+            )
+            val wanted = appName.trim().lowercase(Locale.ROOT)
+            val packageName = aliases[wanted]
+            if (packageName != null) {
+                val direct = packageManager.getLaunchIntentForPackage(packageName)
+                if (direct != null) return openExternal(direct, appName)
+            }
             val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val matches = packageManager.queryIntentActivities(launcherIntent, 0)
-            val wanted = appName.trim().lowercase(Locale.ROOT)
             val app = matches.firstOrNull {
                 it.loadLabel(packageManager).toString().trim().lowercase(Locale.ROOT) == wanted
             } ?: matches.firstOrNull {
