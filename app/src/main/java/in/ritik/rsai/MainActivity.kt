@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
             RsAiApp(
                 onProcessCommand = { processOfflineCommand(it) },
                 onAskAi = { endpoint, prompt, callback -> askGenerativeAi(endpoint, prompt) { result -> runOnUiThread { callback(result) } } },
+                onCheckAi = { endpoint, callback -> checkAiServer(endpoint) { result -> runOnUiThread { callback(result) } } },
                 onSpeak = { speak(it) },
                 onSpeechRateChange = { rate -> speechRate = rate; tts?.setSpeechRate(rate) },
                 onSpeechPitchChange = { pitch -> speechPitch = pitch; tts?.setPitch(pitch) },
@@ -307,7 +309,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, String, (String) -> Unit) -> Unit, onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
+private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, String, (String) -> Unit) -> Unit, onCheckAi: (String, (String) -> Unit) -> Unit, onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
     onSpeechPitchChange: (Float) -> Unit,
     onStopSpeaking: () -> Unit,
     autoListenOnStart: Boolean,
@@ -467,7 +469,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         history.clear()
                         historyPrefs.edit().remove("items").apply()
                     })
-                    "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi, onCheckAi = { endpoint, callback -> checkAiServer(endpoint) { result -> callback(result) } }, speechLanguage = speechLanguage)
+                    "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi, onCheckAi = onCheckAi, speechLanguage = speechLanguage)
                     else -> HomePage(
                         assistantOn = assistantOn,
                         listening = listening,
