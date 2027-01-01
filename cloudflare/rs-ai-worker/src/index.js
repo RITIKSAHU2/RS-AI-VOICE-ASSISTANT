@@ -1,6 +1,6 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store"
@@ -18,7 +18,7 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ status: "ok", service: "RS AI Worker" });
+      return json({ status: "ok", service: "RS AI Worker", aiConfigured: Boolean(env.AI) });
     }
     if (url.pathname !== "/chat") return json({ error: "Not found" }, 404);
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
