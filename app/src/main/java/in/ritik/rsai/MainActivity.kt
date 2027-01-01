@@ -258,6 +258,98 @@ class MainActivity : ComponentActivity() {
             featurePrefs.edit().remove("completed_tasks").apply()
             return "पूरे हुए टास्क की सूची साफ कर दी गई।"
         }
+        // Extended task metadata is stored separately to preserve legacy task data.
+        val taskMeta = try { JSONObject(featurePrefs.getString("task_metadata", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        fun saveTaskMeta() { featurePrefs.edit().putString("task_metadata", taskMeta.toString()).apply() }
+        if (q.startsWith("टास्क priority ") || q.startsWith("task priority ")) {
+            val parts = input.trim().split(Regex("\\s+"), limit = 4)
+            val n = parts.getOrNull(2)?.toIntOrNull()
+            val priority = parts.getOrNull(3)?.lowercase(Locale.ROOT)
+            if (n == null || n !in 1..taskList.size || priority !in listOf("high", "medium", "low", "उच्च", "मध्यम", "कम")) return "कमांड: टास्क priority 1 high"
+            val key = taskList[n - 1]
+            val item = taskMeta.optJSONObject(key) ?: JSONObject()
+            item.put("priority", when (priority) { "high", "उच्च" -> "High"; "medium", "मध्यम" -> "Medium"; else -> "Low" })
+            taskMeta.put(key, item); saveTaskMeta()
+            return "टास्क $n की priority ${item.getString("priority")} कर दी गई।"
+        }
+        if (q.startsWith("टास्क category ") || q.startsWith("task category ")) {
+            val parts = input.trim().split(Regex("\\s+"), limit = 4)
+            val n = parts.getOrNull(2)?.toIntOrNull()
+            val category = parts.getOrNull(3)?.trim().orEmpty()
+            if (n == null || n !in 1..taskList.size || category.isBlank()) return "कमांड: टास्क category 1 Study"
+            val item = taskMeta.optJSONObject(taskList[n - 1]) ?: JSONObject()
+            item.put("category", category.take(40)); taskMeta.put(taskList[n - 1], item); saveTaskMeta()
+            return "टास्क $n की category सेव हो गई: ${category.take(40)}"
+        }
+        if (q.startsWith("टास्क deadline ") || q.startsWith("task deadline ")) {
+            val parts = input.trim().split(Regex("\\s+"), limit = 4)
+            val n = parts.getOrNull(2)?.toIntOrNull()
+            val due = parts.getOrNull(3)?.trim().orEmpty()
+            if (n == null || n !in 1..taskList.size || !due.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return "कमांड: टास्क deadline 1 2027-01-05 (YYYY-MM-DD)"
+            val item = taskMeta.optJSONObject(taskList[n - 1]) ?: JSONObject()
+            item.put("deadline", due); taskMeta.put(taskList[n - 1], item); saveTaskMeta()
+            return "टास्क $n की तारीख सेव हो गई: $due"
+        }
+        if (q.contains("टास्क की जानकारी दिखाओ") || q.contains("show task details")) {
+            return if (taskList.isEmpty()) "अभी कोई pending task नहीं है।" else taskList.mapIndexed { i, task ->
+                val m = taskMeta.optJSONObject(task) ?: JSONObject()
+                "${i + 1}. $task; priority ${m.optString("priority", "Not set")}; category ${m.optString("category", "General")}; deadline ${m.optString("deadline", "Not set")}"
+            }.joinToString("। ")
+        }
+        if (q.startsWith("category के टास्क ") || q.startsWith("show category ")) {
+            val category = input.substringAfter(" ").substringAfter(" ").trim()
+            if (category.isBlank()) return "कमांड: show category Study"
+            val matches = taskList.mapIndexedNotNull { i, task ->
+                if (taskMeta.optJSONObject(task)?.optString("category", "").equals(category, true)) "${i + 1}. $task" else null
+            }
+            return if (matches.isEmpty()) "$category category में कोई task नहीं मिला।" else matches.joinToString("। ")
+        }
+        if (q.startsWith("नोट नाम से सेव करो ") || q.startsWith("save named note ")) {
+            val rest = input.substringAfter(" ").substringAfter(" ").trim()
+            val splitAt = rest.indexOf(" : ")
+            if (splitAt <= 0 || splitAt >= rest.length - 3) return "कमांड: save named note College : कल assignment जमा करना है"
+            val name = rest.substring(0, splitAt).trim().take(50)
+            val body = rest.substring(splitAt + 3).trim().take(1000)
+            val named = try { JSONObject(featurePrefs.getString("named_notes", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            named.put(name, body); featurePrefs.edit().putString("named_notes", named.toString()).apply()
+            return "नोट '$name' नाम से सेव हो गया।"
+        }
+        if (q.startsWith("नाम वाला नोट पढ़ो ") || q.startsWith("read named note ")) {
+            val name = input.substringAfter(" ").substringAfter(" ").trim()
+            val named = try { JSONObject(featurePrefs.getString("named_notes", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            return if (named.has(name)) "$name: ${named.optString(name)}" else "इस नाम का नोट नहीं मिला।"
+        }
+        if (q.startsWith("नोट edit ") || q.startsWith("edit note ")) {
+            val prefix = if (q.startsWith("नोट edit ")) "नोट edit " else "edit note "
+            val rest = input.substring(prefix.length).trim()
+            val n = rest.substringBefore(" ").toIntOrNull()
+            val replacement = rest.substringAfter(" ", "").trim()
+            val notes = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }.toMutableList()
+            if (n == null || n !in 1..notes.size || replacement.isBlank()) return "कमांड: edit note 1 नया नोट text"
+            notes[n - 1] = replacement.take(1000)
+            featurePrefs.edit().putString("voice_notes", notes.joinToString("\u001E")).apply()
+            return "नोट $n अपडेट हो गया।"
+        }
+        if (q.startsWith("history search ") || q.startsWith("हिस्ट्री खोजो ")) {
+            val term = input.substringAfter(" ").substringAfter(" ").trim()
+            if (term.isBlank()) return "कमांड: history search Maths"
+            val entries = getSharedPreferences("rs_ai_voice_history", Context.MODE_PRIVATE).getString("items", "").orEmpty()
+                .split("\u001F").filter { it.contains(term, true) }.take(8)
+            return if (entries.isEmpty()) "इस शब्द से जुड़ी voice history नहीं मिली।" else entries.joinToString("। ")
+        }
+        if (q.contains("आज का usage summary") || q.contains("daily usage summary")) {
+            val entries = getSharedPreferences("rs_ai_voice_history", Context.MODE_PRIVATE).getString("items", "").orEmpty()
+                .split("\u001F").filter { it.isNotBlank() }
+            return "Voice history में कुल ${entries.size} हाल की entries सेव हैं। यह कुल history count है, आज के usage का अलग timestamp-based रिकॉर्ड नहीं।"
+        }
+        if (q.contains("हिंदी voice चुनो") || q.contains("switch voice to hindi")) {
+            getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE).edit().putString("speech_language", "hi-IN").apply()
+            return "Speech recognition language Hindi पर सेट कर दी।"
+        }
+        if (q.contains("english voice चुनो") || q.contains("switch voice to english")) {
+            getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE).edit().putString("speech_language", "en-IN").apply()
+            return "Speech recognition language English पर सेट कर दी।"
+        }
         if (q.contains("कमांड मदद") || q.contains("voice help") || q.contains("क्या कर सकते हो")) {
             return "मैं ये काम कर सकता हूँ: टास्क जोड़ो, मेरे टास्क दिखाओ, टास्क पूरा करो 1, pending टास्क गिनो, पूरे हुए टास्क दिखाओ, आखिरी टास्क वापस लाओ, पूरे हुए टास्क साफ करो, नोट लिखो, नोट पढ़ो 2, नोट हटाओ 2, नोट खोजो, voice history साफ करो, गणना करो, टाइमर और अलार्म लगाओ, समय और बैटरी बताओ, MY DISCIPLINE के टास्क और अलार्म नियंत्रित करो।"
         }
@@ -664,6 +756,8 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
             ?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
             val offlineResponse = onProcessCommand(spoken)
+            if (spoken.contains("हिंदी voice चुनो", true) || spoken.contains("switch voice to hindi", true)) speechLanguage = "hi-IN"
+            if (spoken.contains("english voice चुनो", true) || spoken.contains("switch voice to english", true)) speechLanguage = "en-IN"
             val notHandled = offlineResponse.startsWith("यह कमांड अभी मेरी ऑफलाइन सूची में नहीं है।")
             if (notHandled) {
                 val cloudPrefs = context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE)
