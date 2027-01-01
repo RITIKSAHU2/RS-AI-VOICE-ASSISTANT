@@ -172,14 +172,83 @@ class MainActivity : ComponentActivity() {
         val q = input.lowercase(Locale.ROOT).trim()
         val now = java.util.Calendar.getInstance()
         val featurePrefs = getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE)
-        val custom = featurePrefs.getString("custom_command", "").orEmpty().split("\u001F", limit = 2)
-        if (custom.size == 2 && custom[0].isNotBlank() && q.contains(custom[0].lowercase(Locale.ROOT))) return custom[1]
+        val savedCommands = featurePrefs.getString("custom_commands", "").orEmpty()
+            .split("\u001E").filter { it.contains("\u001F") }
+        if (q.contains("मेरी कमांड दिखाओ") || q.contains("list my commands")) {
+            return if (savedCommands.isEmpty()) "अभी कोई custom command सेव नहीं है।" else
+                "आपकी custom commands: " + savedCommands.mapIndexed { i, item -> "${i + 1}. " + item.substringBefore("\u001F") }.joinToString("। ")
+        }
+        if (q.contains("सभी कमांड हटाओ") || q.contains("clear custom commands")) {
+            featurePrefs.edit().remove("custom_commands").remove("custom_command").apply()
+            return "सभी custom commands हटा दी गईं।"
+        }
+        if (q.startsWith("कमांड हटाओ ") || q.startsWith("delete command ")) {
+            val phrase = input.substringAfter(" ").trim().lowercase(Locale.ROOT)
+            val kept = savedCommands.filterNot { it.substringBefore("\u001F").equals(phrase, true) }
+            featurePrefs.edit().putString("custom_commands", kept.joinToString("\u001E")).apply()
+            return if (kept.size == savedCommands.size) "इस नाम की command नहीं मिली।" else "Custom command हटा दी गई।"
+        }
         if (q.startsWith("जब मैं कहूं ") && q.contains(" जवाब ")) {
             val parts = input.substringAfter("जब मैं कहूं ").split(" जवाब ", limit = 2)
             if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                featurePrefs.edit().putString("custom_command", parts[0].trim() + "\u001F" + parts[1].trim()).apply()
-                return "आपकी custom voice command सेव हो गई।"
+                val phrase = parts[0].trim()
+                val updated = savedCommands.filterNot { it.substringBefore("\u001F").equals(phrase, true) } +
+                    (phrase + "\u001F" + parts[1].trim())
+                featurePrefs.edit().putString("custom_commands", updated.takeLast(20).joinToString("\u001E"))
+                    .remove("custom_command").apply()
+                return "Custom command सेव हो गई। अब अधिकतम 20 commands रख सकते हैं।"
             }
+        }
+        savedCommands.asReversed().firstOrNull { item ->
+            val phrase = item.substringBefore("\u001F").trim()
+            phrase.isNotEmpty() && q.contains(phrase.lowercase(Locale.ROOT))
+        }?.let { return it.substringAfter("\u001F", "") }
+        val legacyCustom = featurePrefs.getString("custom_command", "").orEmpty().split("\u001F", limit = 2)
+        if (legacyCustom.size == 2 && legacyCustom[0].isNotBlank() && q.contains(legacyCustom[0].lowercase(Locale.ROOT))) return legacyCustom[1]
+        if (q.startsWith("नोट खोजो ") || q.startsWith("search notes ")) {
+            val term = input.substringAfter(" ").trim()
+            val matches = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E")
+                .filter { it.contains(term, true) }.takeLast(5)
+            return if (matches.isEmpty()) "इस शब्द से मिलता कोई नोट नहीं मिला।" else "मिले हुए नोट: " + matches.joinToString("। ")
+        }
+        if (q.contains("आखिरी नोट हटाओ") || q.contains("delete last note")) {
+            val notes = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }
+            featurePrefs.edit().putString("voice_notes", notes.dropLast(1).joinToString("\u001E")).apply()
+            return if (notes.isEmpty()) "हटाने के लिए कोई नोट नहीं है।" else "आखिरी voice note हटा दिया गया।"
+        }
+        if (q.startsWith("गणना करो ") || q.startsWith("calculate ")) {
+            val expression = input.substringAfter(" ").trim().replace("×", "*").replace("÷", "/")
+            val result = evaluateBasicExpression(expression)
+            return result ?: "गणना नहीं हो पाई। उदाहरण: calculate 12 + 5 * 2"
+        }
+        if (q.startsWith("टाइमर लगाओ ") || q.startsWith("set timer ")) {
+            val seconds = Regex("(\\d+)").find(q)?.value?.toIntOrNull()
+            if (seconds != null && seconds in 1..86400) {
+                return openExternal(Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
+                    .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "RS AI Timer")
+                    .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false), "Timer")
+            }
+            return "टाइमर की अवधि सेकंड में बोलें, जैसे set timer 300 seconds।"
+        }
+        if (q.contains("स्टॉपवॉच खोलो") || q.contains("open stopwatch")) {
+            return openExternal(Intent(android.provider.AlarmClock.ACTION_SHOW_TIMERS), "Clock timers")
+        }
+        if (q.contains("ब्राइटनेस सेटिंग") || q.contains("brightness settings")) {
+            return openExternal(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS), "Display settings")
+        }
+        if (q.contains("आवाज़ सेटिंग") || q.contains("sound settings")) {
+            return openExternal(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS), "Sound settings")
+        }
+        if (q.contains("बैटरी सेटिंग") || q.contains("battery settings")) {
+            return openExternal(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS), "Battery settings")
+        }
+        if (q.contains("लोकेशन सेटिंग") || q.contains("location settings")) {
+            return openExternal(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS), "Location settings")
+        }
+        if (q.contains("ऐप जानकारी") || q.contains("app info")) {
+            return openExternal(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + packageName)), "RS AI app info")
         }
         if (q.startsWith("नोट लिखो ") || q.startsWith("note ")) {
             val note = input.substringAfter(" ", "").trim()
@@ -272,6 +341,55 @@ class MainActivity : ComponentActivity() {
             listOf("धन्यवाद", "थैंक यू", "thank you").any { q.contains(it) } -> "आपका स्वागत है!"
             else -> "यह कमांड अभी मेरी ऑफलाइन सूची में नहीं है। समय, तारीख, बैटरी, Wi-Fi, Bluetooth, Settings या Alarm पूछकर देखें।"
         }
+    }
+
+    private fun evaluateBasicExpression(expression: String): String? {
+        val cleaned = expression.replace(" ", "")
+        if (cleaned.isBlank() || cleaned.length > 60 || !cleaned.matches(Regex("[0-9.+*/()\\-]+"))) return null
+        return try {
+            val tokens = Regex("\\d+(?:\\.\\d+)?|[()+*/-]").findAll(cleaned).map { it.value }.toList()
+            if (tokens.joinToString("") != cleaned) return null
+            val values = java.util.ArrayDeque<Double>()
+            val ops = java.util.ArrayDeque<Char>()
+            fun precedence(op: Char) = if (op == '+' || op == '-') 1 else 2
+            fun apply() {
+                val b = values.removeLast()
+                val a = values.removeLast()
+                val op = ops.removeLast()
+                values.addLast(when (op) {
+                    '+' -> a + b
+                    '-' -> a - b
+                    '*' -> a * b
+                    '/' -> if (b == 0.0) throw ArithmeticException("divide by zero") else a / b
+                    else -> throw IllegalArgumentException("operator")
+                })
+            }
+            var expectNumber = true
+            for (token in tokens) {
+                when {
+                    token.toDoubleOrNull() != null -> { values.addLast(token.toDouble()); expectNumber = false }
+                    token == "(" -> { ops.addLast('('); expectNumber = true }
+                    token == ")" -> {
+                        while (ops.isNotEmpty() && ops.last() != '(') apply()
+                        if (ops.isEmpty()) return null
+                        ops.removeLast(); expectNumber = false
+                    }
+                    token.length == 1 && token[0] in "+-*/" -> {
+                        val op = token[0]
+                        if (expectNumber && op == '-') { values.addLast(0.0) }
+                        else if (expectNumber) return null
+                        while (ops.isNotEmpty() && ops.last() != '(' && precedence(ops.last()) >= precedence(op)) apply()
+                        ops.addLast(op); expectNumber = true
+                    }
+                    else -> return null
+                }
+            }
+            if (expectNumber) return null
+            while (ops.isNotEmpty()) { if (ops.last() == '(') return null; apply() }
+            if (values.size != 1) return null
+            val result = values.removeLast()
+            if (!result.isFinite()) null else java.math.BigDecimal.valueOf(result).stripTrailingZeros().toPlainString()
+        } catch (_: Exception) { null }
     }
 
     private fun checkAiServer(endpoint: String, callback: (String) -> Unit) {
