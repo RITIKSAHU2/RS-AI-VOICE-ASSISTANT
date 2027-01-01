@@ -356,7 +356,10 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         onSelectVoice = onSelectVoice,
                         onPreviewVoice = { onSpeak(if (speechLanguage == "hi-IN") "नमस्ते! यह RS AI की चुनी हुई आवाज़ का नमूना है।" else "Hello! This is a preview of the selected RS AI voice.") }
                     )
-                    "History" -> HistoryPage(history)
+                    "History" -> HistoryPage(history, onClear = {
+                        history.clear()
+                        historyPrefs.edit().remove("items").apply()
+                    })
                     "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi)
                     else -> HomePage(
                         assistantOn = assistantOn,
@@ -622,7 +625,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             add(parts[0] to parts[1])
         }
     } }
-    var mode by remember { mutableStateOf("General AI") }
+    var mode by remember { mutableStateOf(prefs.getString("chat_mode", "General AI").orEmpty()) }
     var loading by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -631,7 +634,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("General AI", "Study", "Translate").forEach { item ->
-                Button(onClick = { mode = item }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(item, fontSize = 10.sp) }
+                Button(onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(item, fontSize = 10.sp) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
@@ -727,16 +730,36 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))
         ) { Text(if (loading) "PLEASE WAIT…" else "ASK GENERATIVE AI") }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                if (!loading) {
+                    conversation.clear()
+                    prefs.edit().remove("chat_history").apply()
+                    answer = "AI chat memory साफ कर दी गई।"
+                    question = ""
+                }
+            },
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))
+        ) { Text("CLEAR AI CHAT MEMORY") }
         Spacer(Modifier.height(10.dp))
         Text("सवाल Cloudflare AI सेवा तक भेजा जाएगा। Password, OTP या निजी जानकारी न भेजें।", color = Muted, fontSize = 10.sp)
     }
 }
 
 @Composable
-private fun HistoryPage(history: List<String>) {
+private fun HistoryPage(history: List<String>, onClear: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text("VOICE HISTORY", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Text("इस session में पहचाने गए वाक्य", color = Muted, fontSize = 12.sp)
+        if (history.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onClear, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))) {
+                Text("CLEAR VOICE HISTORY")
+            }
+        }
         Spacer(Modifier.height(14.dp))
         if (history.isEmpty()) {
             InfoCard("अभी कोई history नहीं", "आपकी voice requests यहाँ दिखाई देंगी।")
