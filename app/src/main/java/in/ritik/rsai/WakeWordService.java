@@ -110,7 +110,10 @@ public class WakeWordService extends Service implements RecognitionListener {
             Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            String wakeLanguage = getSharedPreferences("rs_ai_app_settings", MODE_PRIVATE)\n                .getString("speech_language", "hi-IN");\n            request.putExtra(RecognizerIntent.EXTRA_LANGUAGE,\n                "en-IN".equals(wakeLanguage) ? "en-IN" : "hi-IN");
+            String wakeLanguage = getSharedPreferences("rs_ai_app_settings", MODE_PRIVATE)
+                .getString("speech_language", "hi-IN");
+            request.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
+                "en-IN".equals(wakeLanguage) ? "en-IN" : "hi-IN");
             request.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             recognizer.startListening(request);
         } catch (Exception e) {
