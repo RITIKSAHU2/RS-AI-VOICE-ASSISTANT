@@ -234,7 +234,10 @@ class MainActivity : ComponentActivity() {
                     readTimeout = 10000
                 }
                 val code = connection.responseCode
-                if (code in 200..299) "कनेक्शन सफल है। RS AI Server उपलब्ध है।"
+                val body = if (code in 200..299) connection.inputStream.bufferedReader().use { it.readText() } else ""
+                val aiReady = if (body.isNotBlank()) JSONObject(body).optBoolean("aiConfigured", false) else false
+                if (code in 200..299 && aiReady) "कनेक्शन सफल है। RS AI Worker और AI binding तैयार हैं।"
+                else if (code in 200..299) "Worker चल रहा है, लेकिन Cloudflare AI binding सेट नहीं है।"
                 else "Server ने HTTP $code जवाब दिया। Worker settings जाँचें।"
             } catch (_: Exception) {
                 "Server से कनेक्शन नहीं हो पाया। URL और इंटरनेट जाँचें।"
@@ -397,7 +400,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         history.clear()
                         historyPrefs.edit().remove("items").apply()
                     })
-                    "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi, onCheckAi = { endpoint, callback -> checkAiServer(endpoint) { result -> callback(result) } })
+                    "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi, onCheckAi = { endpoint, callback -> checkAiServer(endpoint) { result -> callback(result) } }, speechLanguage = speechLanguage)
                     else -> HomePage(
                         assistantOn = assistantOn,
                         listening = listening,
@@ -678,7 +681,7 @@ private fun VoiceSecuritySection(
 }
 
 @Composable
-private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (String) -> Unit) -> Unit, onCheckAi: (String, (String) -> Unit) -> Unit) {
+private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (String) -> Unit) -> Unit, onCheckAi: (String, (String) -> Unit) -> Unit, speechLanguage: String) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE) }
     var endpoint by remember { mutableStateOf(prefs.getString("worker_url", "").orEmpty()) }
@@ -806,7 +809,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                 onClick = {
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, prefs.getString("speech_language", "hi-IN").orEmpty())
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
                         putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से अपना सवाल बोलें")
                     }
                     try { voiceQuestionLauncher.launch(intent) }
