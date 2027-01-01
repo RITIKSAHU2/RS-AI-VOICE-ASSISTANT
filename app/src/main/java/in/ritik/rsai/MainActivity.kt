@@ -2,6 +2,14 @@ package `in`.ritik.rsai
 
 import android.content.Intent
 import android.os.Bundle
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import java.security.KeyStore
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -62,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var speechRate = 1.0f
     private var speechPitch = 1.0f
+    private val securePrefs by lazy { getSharedPreferences("rs_ai_voice_security", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,10 +85,40 @@ class MainActivity : ComponentActivity() {
             RsAiApp(
                 onSpeak = { speak(it) },
                 onSpeechRateChange = { rate -> speechRate = rate; tts?.setSpeechRate(rate) },
-                onStopSpeaking = { tts?.stop() }
+                onSpeechPitchChange = { pitch -> speechPitch = pitch; tts?.setPitch(pitch) },
+                onStopSpeaking = { tts?.stop() },
+                credentialsConfigured = securePrefs.contains("pin_hmac") && securePrefs.contains("password_hmac"),
+                onSaveCredentials = { oldPin, oldPassword, newPin, newPassword ->
+                    val configured = securePrefs.contains("pin_hmac") && securePrefs.contains("password_hmac")
+                    if (configured && (!verifyCredential("pin_hmac", oldPin) || !verifyCredential("password_hmac", oldPassword))) false
+                    else { saveCredential("pin_hmac", newPin); saveCredential("password_hmac", newPassword); true }
+                }
             )
         }
     }
+
+    private fun credentialMac(value: String): String {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "RS_AI_VOICE_SECURITY_KEY"
+        var key = store.getKey(alias, null) as? java.security.SecretKey
+        if (key == null) {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore")
+            generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY).setDigests(KeyProperties.DIGEST_SHA256).build())
+            key = generator.generateKey()
+        }
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(key)
+        return mac.doFinal(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun saveCredential(name: String, value: String) {
+        securePrefs.edit().putString(name, credentialMac(value)).apply()
+    }
+
+    private fun verifyCredential(name: String, value: String): Boolean = try {
+        val saved = securePrefs.getString(name, null) ?: return false
+        java.security.MessageDigest.isEqual(saved.toByteArray(), credentialMac(value).toByteArray())
+    } catch (_: Exception) { false }
 
     private fun speak(message: String) {
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "rs-ai-response")
@@ -94,13 +133,19 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit, onStopSpeaking: () -> Unit) {
+private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
+    onSpeechPitchChange: (Float) -> Unit,
+    onStopSpeaking: () -> Unit,
+    credentialsConfigured: Boolean,
+    onSaveCredentials: (String, String, String, String) -> Boolean
+) {
     var assistantOn by remember { mutableStateOf(true) }
     var wakeWordOn by remember { mutableStateOf(false) }
     var recognizedText by remember { mutableStateOf("नमस्ते! मैं RS AI हूँ।") }
     var listening by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf("Home") }
     var speechRate by remember { mutableStateOf(1.0f) }
+    var speechPitch by remember { mutableStateOf(1.0f) }
     var speechLanguage by remember { mutableStateOf("hi-IN") }
     val history = remember { mutableStateListOf<String>() }
 
@@ -149,6 +194,10 @@ private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Un
                         onWakeWordChange = { wakeWordOn = it },
                         speechRate = speechRate,
                         onRateChange = { speechRate = it; onSpeechRateChange(it) },
+                        speechPitch = speechPitch,
+                        onPitchChange = { speechPitch = it; onSpeechPitchChange(it) },
+                        credentialsConfigured = credentialsConfigured,
+                        onSaveCredentials = onSaveCredentials,
                         speechLanguage = speechLanguage,
                         onLanguageChange = { speechLanguage = it },
                         onStopSpeaking = onStopSpeaking
@@ -266,6 +315,10 @@ private fun SettingsPage(
     onWakeWordChange: (Boolean) -> Unit,
     speechRate: Float,
     onRateChange: (Float) -> Unit,
+    speechPitch: Float,
+    onPitchChange: (Float) -> Unit,
+    credentialsConfigured: Boolean,
+    onSaveCredentials: (String, String, String, String) -> Boolean,
     speechLanguage: String,
     onLanguageChange: (String) -> Unit,
     onStopSpeaking: () -> Unit
@@ -294,6 +347,16 @@ private fun SettingsPage(
             Button(onClick = { onLanguageChange("hi-IN") }) { Text("हिंदी") }
             Button(onClick = { onLanguageChange("en-IN") }) { Text("English") }
         }
+        Spacer(Modifier.height(14.dp))
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Voice Pitch", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Pitch: " + String.format(Locale.US, "%.1f", speechPitch), color = Cyan, fontSize = 12.sp)
+                Slider(value = speechPitch, onValueChange = onPitchChange, valueRange = 0.7f..1.3f)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        VoiceSecuritySection(credentialsConfigured, onSaveCredentials)
         Spacer(Modifier.height(12.dp))
         Button(onClick = onStopSpeaking, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))) { Text("STOP VOICE") }
         Spacer(Modifier.height(10.dp))
