@@ -176,7 +176,8 @@ class MainActivity : ComponentActivity() {
         val taskList = featurePrefs.getString("voice_tasks", "").orEmpty()
             .split("\u001E").filter { it.isNotBlank() }.toMutableList()
         if (q.startsWith("टास्क जोड़ो ") || q.startsWith("add task ")) {
-            val task = input.substringAfter(" ", "").trim().replace("\u001E", " ").replace("\u001F", " ")
+            val task = (if (q.startsWith("टास्क जोड़ो ")) input.removePrefix("टास्क जोड़ो") else input.removePrefix("add task"))
+                .trim().replace("\u001E", " ").replace("\u001F", " ")
             if (task.isBlank()) return "टास्क का नाम भी बोलें। उदाहरण: टास्क जोड़ो Maths revision"
             taskList.add(task)
             featurePrefs.edit().putString("voice_tasks", taskList.takeLast(100).joinToString("\u001E")).apply()
