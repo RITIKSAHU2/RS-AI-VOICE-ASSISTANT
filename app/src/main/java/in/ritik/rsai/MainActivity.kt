@@ -385,7 +385,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                 when (currentPage) {
                     "Settings" -> SettingsPage(
                         assistantOn = assistantOn,
-                        onAssistantChange = { assistantOn = it; appPrefs.edit().putBoolean("assistant_on", it).apply(); if (!it) listening = false },
+                        onAssistantChange = { assistantOn = it; appPrefs.edit().putBoolean("assistant_on", it).apply(); if (!it) { listening = false; context.stopService(Intent(context, WakeWordService::class.java)); wakeWordOn = false; appPrefs.edit().putBoolean("wake_word_on", false).apply() } },
                         wakeWordOn = wakeWordOn,
                         onWakeWordChange = { enabled ->
                             if (!enabled) {
