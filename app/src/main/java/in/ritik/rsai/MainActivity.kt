@@ -176,6 +176,28 @@ class MainActivity : ComponentActivity() {
         val now = java.util.Calendar.getInstance()
         val featurePrefs = getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE)
         // Open MY DISCIPLINE on an explicit voice request. This launches its normal locked entry screen; it does not bypass its password gate.
+        if (q.startsWith("डिसिप्लिन में टास्क जोड़ो ") || q.startsWith("my discipline add task ")) {
+            val task = if (q.startsWith("डिसिप्लिन में टास्क जोड़ो ")) input.substringAfter("टास्क जोड़ो").trim() else input.substringAfter("add task").trim()
+            return sendDisciplineCommand("add_task", task)
+        }
+        if (q.startsWith("डिसिप्लिन टास्क पूरा करो ") || q.startsWith("my discipline complete task ")) {
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull() ?: 0
+            return sendDisciplineCommand("complete_task", index = number)
+        }
+        if (q.startsWith("डिसिप्लिन टास्क हटाओ ") || q.startsWith("my discipline delete task ")) {
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull() ?: 0
+            return sendDisciplineCommand("delete_task", index = number)
+        }
+        if (q.startsWith("डिसिप्लिन टास्क अलार्म चालू करो ") || q.startsWith("discipline task alarm on ")) {
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull() ?: 0
+            return sendDisciplineCommand("task_alarm_on", index = number)
+        }
+        if (q.startsWith("डिसिप्लिन टास्क अलार्म बंद करो ") || q.startsWith("discipline task alarm off ")) {
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull() ?: 0
+            return sendDisciplineCommand("task_alarm_off", index = number)
+        }
+        if (q.contains("डिसिप्लिन के सभी अलार्म चालू करो") || q.contains("discipline alarms on")) return sendDisciplineCommand("alarms_on")
+        if (q.contains("डिसिप्लिन के सभी अलार्म बंद करो") || q.contains("discipline alarms off")) return sendDisciplineCommand("alarms_off")
         if (listOf("my discipline खोलो", "my discipline open", "discipline app खोलो", "डिसिप्लिन ऐप खोलो").any { q.contains(it) }) {
             return openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.ritik.mydiscipline"), "MY DISCIPLINE")
         }
@@ -214,7 +236,7 @@ class MainActivity : ComponentActivity() {
             return "सभी pending टास्क हटा दिए गए।"
         }
         if (q.contains("कमांड मदद") || q.contains("voice help") || q.contains("क्या कर सकते हो")) {
-            return "मैं ये काम कर सकता हूँ: टास्क जोड़ो, मेरे टास्क दिखाओ, टास्क पूरा करो 1, टास्क हटाओ 1, नोट लिखो, मेरे नोट पढ़ो, नोट खोजो, टाइमर लगाओ, अलार्म लगाओ, समय, तारीख और बैटरी बताओ।"
+            return "मैं ये काम कर सकता हूँ: टास्क जोड़ो, मेरे टास्क दिखाओ, टास्क पूरा करो 1, MY DISCIPLINE में टास्क जोड़ो Maths, डिसिप्लिन टास्क पूरा करो 1, डिसिप्लिन टास्क हटाओ 1, डिसिप्लिन के सभी अलार्म चालू करो या बंद करो, नोट लिखो, टाइमर लगाओ, समय और बैटरी बताओ।"
         }
         val savedCommands = featurePrefs.getString("custom_commands", "").orEmpty()
             .split("\u001E").filter { it.contains("\u001F") }
@@ -507,13 +529,30 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    private fun sendDisciplineCommand(action: String, value: String = "", index: Int = 0, time: String = "", message: String = ""): String {
+        val pairCode = getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE)
+            .getString("discipline_pair_code", "").orEmpty().trim()
+        if (pairCode.isBlank()) return "पहले MY DISCIPLINE में Settings खोलकर RS AI Pairing Code बनाएँ, फिर उसे RS AI Settings में सेव करें।"
+        val command = Intent().setClassName("com.ritik.mydiscipline", "com.ritik.mydiscipline.MainActivity").apply {
+            action = "com.ritik.mydiscipline.RSAI_CONTROL"
+            putExtra("rsai_pair_code", pairCode)
+            putExtra("rsai_action", action)
+            putExtra("rsai_value", value)
+            putExtra("rsai_index", index)
+            putExtra("rsai_time", time)
+            putExtra("rsai_message", message)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return openExternal(command, "MY DISCIPLINE command")
+    }
+
     private fun openExternal(intent: Intent, label: String): String {
         return try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
-            "$label खोल रहा हूँ।"
+            "$label भेज रहा हूँ।"
         } catch (_: Exception) {
-            "$label खोलने के लिए इस फ़ोन में उपयुक्त ऐप उपलब्ध नहीं है।"
+            "$label खोलने के लिए MY DISCIPLINE इंस्टॉल होना चाहिए।"
         }
     }
 
@@ -560,6 +599,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     var speechRate by remember { mutableStateOf(appPrefs.getFloat("speech_rate", 1.0f)) }
     var speechPitch by remember { mutableStateOf(appPrefs.getFloat("speech_pitch", 1.0f)) }
     var speechLanguage by remember { mutableStateOf(appPrefs.getString("speech_language", "hi-IN").orEmpty()) }
+        var disciplinePairCode by remember { mutableStateOf(appPrefs.getString("discipline_pair_code", "").orEmpty()) }
     val historyPrefs = remember { context.getSharedPreferences("rs_ai_voice_history", Context.MODE_PRIVATE) }
     val history = remember {
         mutableStateListOf<String>().apply {
@@ -691,6 +731,12 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                             history.clear()
                             historyPrefs.edit().remove("items").apply()
                             context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE).edit().remove("chat_history").apply()
+                        },
+                        disciplinePairCode = disciplinePairCode,
+                        onDisciplinePairCodeChange = { value ->
+                            val cleaned = value.uppercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(12)
+                            disciplinePairCode = cleaned
+                            appPrefs.edit().putString("discipline_pair_code", cleaned).apply()
                         }
                     )
                     "Tasks" -> TasksPage(tasks = tasks, onAdd = { task ->
@@ -898,7 +944,9 @@ private fun SettingsPage(
     selectedVoiceName: String,
     onSelectVoice: (String) -> Unit,
     onPreviewVoice: () -> Unit,
-    onClearLocalData: () -> Unit
+    onClearLocalData: () -> Unit,
+    disciplinePairCode: String,
+    onDisciplinePairCodeChange: (String) -> Unit
 ) {
     var showClearDataConfirm by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -937,6 +985,22 @@ private fun SettingsPage(
         VoiceSelectionSection(voiceOptions, selectedVoiceName, onSelectVoice, onPreviewVoice)
         Spacer(Modifier.height(12.dp))
         VoiceSecuritySection(credentialsConfigured, onSaveCredentials)
+        Spacer(Modifier.height(12.dp))
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("MY DISCIPLINE CONNECTION", color = Gold, fontWeight = FontWeight.Bold)
+                Text("MY DISCIPLINE के Settings से Pairing Code बनाकर यहाँ डालें।", color = Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = disciplinePairCode,
+                    onValueChange = onDisciplinePairCodeChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("12-character pairing code") },
+                    singleLine = true
+                )
+                Text("Pairing के बाद RS AI चुनिंदा Task और Alarm commands भेज सकेगा।", color = Muted, fontSize = 10.sp)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Button(onClick = onStopSpeaking, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))) { Text("STOP VOICE") }
         Spacer(Modifier.height(10.dp))
