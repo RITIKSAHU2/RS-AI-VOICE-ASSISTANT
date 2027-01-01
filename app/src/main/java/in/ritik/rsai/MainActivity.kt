@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -56,6 +58,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -66,10 +71,14 @@ private val Cyan = Color(0xFF55DDF5)
 private val Muted = Color(0xFF9BA9C5)
 private val Panel = Color(0xFF18233D)
 
+private data class VoiceOption(val name: String, val label: String, val locale: String)
+
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var speechRate = 1.0f
     private var speechPitch = 1.0f
+    private var availableVoices by mutableStateOf<List<VoiceOption>>(emptyList())
+    private var selectedVoiceName by mutableStateOf("")
     private val securePrefs by lazy { getSharedPreferences("rs_ai_voice_security", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +88,18 @@ class MainActivity : ComponentActivity() {
                 tts?.language = Locale("hi", "IN")
                 tts?.setSpeechRate(speechRate)
                 tts?.setPitch(speechPitch)
+                val voices = tts?.voices.orEmpty()
+                    .filter { it.locale.language in setOf("hi", "en") }
+                    .sortedWith(compareBy({ it.locale.language }, { it.name }))
+                availableVoices = voices.map { voice ->
+                    VoiceOption(voice.name, "${voice.locale.displayName} • ${voice.name}", voice.locale.toLanguageTag())
+                }
+                val savedVoice = securePrefs.getString("selected_tts_voice", null)
+                val chosen = voices.firstOrNull { it.name == savedVoice } ?: voices.firstOrNull { it.locale.language == "hi" }
+                if (chosen != null) {
+                    tts?.voice = chosen
+                    selectedVoiceName = chosen.name
+                }
             }
         }
         setContent {
@@ -87,6 +108,16 @@ class MainActivity : ComponentActivity() {
                 onSpeechRateChange = { rate -> speechRate = rate; tts?.setSpeechRate(rate) },
                 onSpeechPitchChange = { pitch -> speechPitch = pitch; tts?.setPitch(pitch) },
                 onStopSpeaking = { tts?.stop() },
+                voiceOptions = { availableVoices },
+                selectedVoiceName = { selectedVoiceName },
+                onSelectVoice = { name ->
+                    val voice = tts?.voices?.firstOrNull { it.name == name }
+                    if (voice != null) {
+                        tts?.voice = voice
+                        selectedVoiceName = name
+                        securePrefs.edit().putString("selected_tts_voice", name).apply()
+                    }
+                },
                 credentialsConfigured = securePrefs.contains("pin_hmac") && securePrefs.contains("password_hmac"),
                 onSaveCredentials = { oldPin, oldPassword, newPin, newPassword ->
                     val configured = securePrefs.contains("pin_hmac") && securePrefs.contains("password_hmac")
@@ -140,6 +171,9 @@ class MainActivity : ComponentActivity() {
 private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit,
     onSpeechPitchChange: (Float) -> Unit,
     onStopSpeaking: () -> Unit,
+    voiceOptions: () -> List<VoiceOption>,
+    selectedVoiceName: () -> String,
+    onSelectVoice: (String) -> Unit,
     credentialsConfigured: Boolean,
     onSaveCredentials: (String, String, String, String) -> Boolean
 ) {
@@ -204,7 +238,11 @@ private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Un
                         onSaveCredentials = onSaveCredentials,
                         speechLanguage = speechLanguage,
                         onLanguageChange = { speechLanguage = it },
-                        onStopSpeaking = onStopSpeaking
+                        onStopSpeaking = onStopSpeaking,
+                        voiceOptions = voiceOptions(),
+                        selectedVoiceName = selectedVoiceName(),
+                        onSelectVoice = onSelectVoice,
+                        onPreviewVoice = { onSpeak(if (speechLanguage == "hi-IN") "नमस्ते! यह RS AI की चुनी हुई आवाज़ का नमूना है।" else "Hello! This is a preview of the selected RS AI voice.") }
                     )
                     "History" -> HistoryPage(history)
                     else -> HomePage(
@@ -325,9 +363,13 @@ private fun SettingsPage(
     onSaveCredentials: (String, String, String, String) -> Boolean,
     speechLanguage: String,
     onLanguageChange: (String) -> Unit,
-    onStopSpeaking: () -> Unit
+    onStopSpeaking: () -> Unit,
+    voiceOptions: List<VoiceOption>,
+    selectedVoiceName: String,
+    onSelectVoice: (String) -> Unit,
+    onPreviewVoice: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("SETTINGS", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Text("Assistant और voice preferences", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
@@ -360,11 +402,49 @@ private fun SettingsPage(
             }
         }
         Spacer(Modifier.height(12.dp))
+        VoiceSelectionSection(voiceOptions, selectedVoiceName, onSelectVoice, onPreviewVoice)
+        Spacer(Modifier.height(12.dp))
         VoiceSecuritySection(credentialsConfigured, onSaveCredentials)
         Spacer(Modifier.height(12.dp))
         Button(onClick = onStopSpeaking, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))) { Text("STOP VOICE") }
         Spacer(Modifier.height(10.dp))
         InfoCard("Privacy", "माइक केवल TAP TO TALK दबाने पर speech recognition के लिए उपयोग होता है। Background listening अभी चालू नहीं है।")
+    }
+}
+
+@Composable
+private fun VoiceSelectionSection(
+    voices: List<VoiceOption>,
+    selectedVoiceName: String,
+    onSelectVoice: (String) -> Unit,
+    onPreviewVoice: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("VOICE SELECTION", color = Gold, fontWeight = FontWeight.Bold)
+            Text("यहाँ केवल फ़ोन में उपलब्ध Hindi/English voices दिखाई देंगी।", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            if (voices.isEmpty()) {
+                Text("Voice list लोड हो रही है या इस फ़ोन में अतिरिक्त voice उपलब्ध नहीं है।", color = Muted, fontSize = 12.sp)
+            } else {
+                val current = voices.firstOrNull { it.name == selectedVoiceName } ?: voices.first()
+                Button(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                    Text(current.label, maxLines = 1)
+                }
+                if (expanded) {
+                    voices.take(12).forEach { voice ->
+                        TextButton(onClick = { onSelectVoice(voice.name); expanded = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(voice.label, color = if (voice.name == selectedVoiceName) Cyan else Color.White)
+                        }
+                    }
+                }
+                Button(onClick = onPreviewVoice, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))) {
+                    Icon(Icons.Default.VolumeUp, contentDescription = null)
+                    Text("  PREVIEW VOICE")
+                }
+            }
+        }
     }
 }
 
@@ -385,13 +465,13 @@ private fun VoiceSecuritySection(
             Text("VOICE SECURITY", color = Gold, fontWeight = FontWeight.Bold)
             Text(if (configured) "PIN और password बदलने के लिए पुराने दोनों credentials डालें।" else "Voice settings की सुरक्षा के लिए 8-digit PIN और 8-character password सेट करें।", color = Muted, fontSize = 11.sp)
             if (configured) {
-                OutlinedTextField(value = oldPin, onValueChange = { oldPin = it.filter(Char::isDigit).take(8) }, label = { Text("पुराना 8-digit PIN") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = oldPassword, onValueChange = { oldPassword = it.take(8) }, label = { Text("पुराना 8-character password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = oldPin, onValueChange = { oldPin = it.filter(Char::isDigit).take(8) }, label = { Text("पुराना 8-digit PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = oldPassword, onValueChange = { oldPassword = it.take(8) }, label = { Text("पुराना 8-character password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
             }
-            OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8) }, label = { Text("नया 8-digit PIN") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN दोबारा लिखें") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = password, onValueChange = { password = it.take(8) }, label = { Text("नया 8-character password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it.take(8) }, label = { Text("Password दोबारा लिखें") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8) }, label = { Text("नया 8-digit PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN दोबारा लिखें") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = password, onValueChange = { password = it.take(8) }, label = { Text("नया 8-character password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it.take(8) }, label = { Text("Password दोबारा लिखें") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
             if (message.isNotBlank()) Text(message, color = Cyan, fontSize = 11.sp)
             Button(onClick = {
                 message = when {
