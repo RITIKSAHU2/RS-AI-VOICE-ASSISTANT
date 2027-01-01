@@ -87,6 +87,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val savedAudioPrefs = getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE)
+        speechRate = savedAudioPrefs.getFloat("speech_rate", 1.0f)
+        speechPitch = savedAudioPrefs.getFloat("speech_pitch", 1.0f)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("hi", "IN")
