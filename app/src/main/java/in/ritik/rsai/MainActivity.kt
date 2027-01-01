@@ -628,18 +628,68 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
     var mode by remember { mutableStateOf(prefs.getString("chat_mode", "General AI").orEmpty()) }
     var loading by remember { mutableStateOf(false) }
 
+    fun submitQuestion(rawQuestion: String) {
+        val q = rawQuestion.trim()
+        val url = endpoint.trim().trimEnd('/')
+        if (!url.startsWith("https://") || !url.endsWith(".workers.dev")) {
+            answer = "पहले सही Cloudflare Worker URL सेव करें।"
+        } else if (q.isNotEmpty() && !loading) {
+            val contextPrompt = buildString {
+                append("You are RS AI, a safe educational assistant for a teenager. Never ask for passwords, OTPs or private information. ")
+                append(when (mode) {
+                    "Study" -> "Explain simply in Hindi with definition, key points and an example. "
+                    "Translate" -> "Translate Hindi to English or English to Hindi. Give only the translation. "
+                    "Summarize" -> "Summarize the supplied text in simple Hindi with key points. "
+                    "Quiz" -> "Create five practice questions on this topic and provide answers after them. "
+                    "Writing" -> "Create a clear, polite useful draft without inventing facts. "
+                    else -> "Answer helpfully in simple Hindi or English. "
+                })
+                conversation.takeLast(5).forEach { (oldQ, oldA) ->
+                    append("User: ").append(oldQ).append("\nAssistant: ").append(oldA).append("\n")
+                }
+                append("User: ").append(q)
+            }
+            loading = true
+            question = ""
+            onAskAi(url, contextPrompt) { response ->
+                answer = response
+                conversation.add(q to response)
+                while (conversation.size > 40) conversation.removeAt(0)
+                prefs.edit().putString("chat_history", conversation.joinToString("\u001E") { it.first + "\u001F" + it.second }).apply()
+                loading = false
+                onSpeak(response)
+            }
+        }
+    }
+
+    val voiceQuestionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) {
+            question = spoken
+            submitQuestion(spoken)
+        } else {
+            answer = "आवाज़ समझ नहीं आई। माइक्रोफोन दबाकर दोबारा कोशिश करें।"
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("RS AI • GENERATIVE CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Text("Hindi / English • Study • Translation • Quiz • Writing", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("General AI", "Study", "Translate").forEach { item ->
-                Button(onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(item, fontSize = 10.sp) }
+                Button(onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                    Text(item, fontSize = 10.sp, maxLines = 1)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("Summarize", "Quiz", "Writing").forEach { item ->
-                Button(onClick = { mode = item }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) { Text(item, fontSize = 10.sp) }
+                Button(onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                    Text(item, fontSize = 10.sp, maxLines = 1)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -650,8 +700,8 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                 Text(answer, color = Color.White, fontSize = 14.sp)
                 conversation.takeLast(6).forEach { pair ->
                     Spacer(Modifier.height(10.dp))
-                    Text("आप: ${pair.first}", color = Gold, fontSize = 12.sp)
-                    Text("RS AI: ${pair.second}", color = Color.White, fontSize = 13.sp)
+                    Text("आप: \${pair.first}", color = Gold, fontSize = 12.sp)
+                    Text("RS AI: \${pair.second}", color = Color.White, fontSize = 13.sp)
                 }
                 if (loading) {
                     Spacer(Modifier.height(8.dp))
@@ -660,76 +710,41 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             }
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = endpoint,
-            onValueChange = { endpoint = it },
-            label = { Text("Cloudflare Worker URL") },
-            placeholder = { Text("https://your-worker.workers.dev") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
+        OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, label = { Text("Cloudflare Worker URL") }, placeholder = { Text("https://your-worker.workers.dev") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Button(
             onClick = {
                 val clean = endpoint.trim().trimEnd('/')
                 if (clean.startsWith("https://") && clean.endsWith(".workers.dev")) {
                     endpoint = clean
                     prefs.edit().putString("worker_url", clean).apply()
-                    answer = "Worker URL सेव हो गया। अब अपना सवाल पूछें।"
-                } else {
-                    answer = "कृपया सही HTTPS Cloudflare Worker URL डालें।"
-                }
+                    answer = "Worker URL सेव हो गया। अब अपना सवाल लिखें या बोलें।"
+                } else answer = "कृपया सही HTTPS Cloudflare Worker URL डालें।"
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37547D))
         ) { Text("SAVE AI SERVER URL") }
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = question,
-            onValueChange = { question = it.take(2000) },
-            label = { Text("$mode में सवाल या text लिखें") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-            maxLines = 4
-        )
+        OutlinedTextField(value = question, onValueChange = { question = it.take(2000) }, label = { Text("$mode में सवाल या text लिखें") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
         Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                val q = question.trim()
-                val url = endpoint.trim().trimEnd('/')
-                if (!url.startsWith("https://") || !url.endsWith(".workers.dev")) {
-                    answer = "पहले Cloudflare Worker URL सेव करें।"
-                } else if (q.isNotEmpty() && !loading) {
-                    val contextPrompt = buildString {
-                        append("You are RS AI, a safe educational assistant for a teenager. Never ask for passwords, OTPs or private information. ")
-                        append(when (mode) {
-                            "Study" -> "Explain simply in Hindi with definition, key points and an example. "
-                            "Translate" -> "Translate Hindi to English or English to Hindi. Give only the translation. "
-                            "Summarize" -> "Summarize the supplied text in simple Hindi with key points. "
-                            "Quiz" -> "Create five practice questions on this topic and provide answers after them. "
-                            "Writing" -> "Create a clear, polite useful draft without inventing facts. "
-                            else -> "Answer helpfully in simple Hindi or English. "
-                        })
-                        conversation.takeLast(5).forEach { (oldQ, oldA) ->
-                            append("User: ").append(oldQ).append("\nAssistant: ").append(oldA).append("\n")
-                        }
-                        append("User: ").append(q)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से अपना सवाल बोलें")
                     }
-                    loading = true
-                    question = ""
-                    onAskAi(url, contextPrompt) { response ->
-                        answer = response
-                        conversation.add(q to response)
-                        while (conversation.size > 40) conversation.removeAt(0)
-                        prefs.edit().putString("chat_history", conversation.joinToString("\u001E") { it.first + "\u001F" + it.second }).apply()
-                        loading = false
-                        onSpeak(response)
-                    }
-                }
-            },
-            enabled = question.isNotBlank() && !loading,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))
-        ) { Text(if (loading) "PLEASE WAIT…" else "ASK GENERATIVE AI") }
+                    try { voiceQuestionLauncher.launch(intent) }
+                    catch (_: Exception) { answer = "इस फ़ोन में Voice Recognition सेवा उपलब्ध नहीं है।" }
+                },
+                enabled = !loading,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37547D))
+            ) { Icon(Icons.Default.Mic, contentDescription = null); Text("  बोलकर पूछें", fontSize = 12.sp) }
+            Button(onClick = { submitQuestion(question) }, enabled = question.isNotBlank() && !loading, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))) {
+                Text(if (loading) "PLEASE WAIT…" else "ASK AI", fontSize = 12.sp)
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = {
@@ -745,7 +760,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))
         ) { Text("CLEAR AI CHAT MEMORY") }
         Spacer(Modifier.height(10.dp))
-        Text("सवाल Cloudflare AI सेवा तक भेजा जाएगा। Password, OTP या निजी जानकारी न भेजें।", color = Muted, fontSize = 10.sp)
+        Text("आपका सवाल Cloudflare AI सेवा तक भेजा जाएगा। Password, OTP या निजी जानकारी न भेजें।", color = Muted, fontSize = 10.sp)
     }
 }
 
