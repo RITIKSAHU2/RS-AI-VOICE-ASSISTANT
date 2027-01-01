@@ -563,6 +563,13 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
         }
     }
 
+    val taskPrefs = remember { context.getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE) }
+    val tasks = remember {
+        mutableStateListOf<String>().apply {
+            addAll(taskPrefs.getString("voice_tasks", "").orEmpty().split("\\u001E").filter { it.isNotBlank() })
+        }
+    }
+
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -682,6 +689,21 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                             context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE).edit().remove("chat_history").apply()
                         }
                     )
+                    "Tasks" -> TasksPage(tasks = tasks, onAdd = { task ->
+                        tasks.add(task)
+                        while (tasks.size > 100) tasks.removeAt(0)
+                        taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\\u001E")).apply()
+                    }, onComplete = { index ->
+                        if (index in tasks.indices) {
+                            tasks.removeAt(index)
+                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\\u001E")).apply()
+                        }
+                    }, onDelete = { index ->
+                        if (index in tasks.indices) {
+                            tasks.removeAt(index)
+                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\\u001E")).apply()
+                        }
+                    })
                     "History" -> HistoryPage(history, onClear = {
                         history.clear()
                         historyPrefs.edit().remove("items").apply()
@@ -719,6 +741,9 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                     NavItem("Home", currentPage == "Home", { currentPage = "Home" }) {
                         Icon(Icons.Default.Home, contentDescription = null)
                     }
+                    NavItem("Tasks", currentPage == "Tasks", { currentPage = "Tasks" }) {
+                        Text("✓", color = if (currentPage == "Tasks") Gold else Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
                     NavItem("History", currentPage == "History", { currentPage = "History" }) {
                         Icon(Icons.Default.History, contentDescription = null)
                     }
@@ -737,6 +762,57 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
 }
 
 @Composable
+@Composable
+private fun TasksPage(
+    tasks: List<String>,
+    onAdd: (String) -> Unit,
+    onComplete: (Int) -> Unit,
+    onDelete: (Int) -> Unit
+) {
+    var taskText by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("MY TASKS", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("अपने काम जोड़ें और पूरे होने पर टिक करें। ये सूची इसी फ़ोन में सेव रहती है।", color = Muted, fontSize = 13.sp)
+        OutlinedTextField(
+            value = taskText,
+            onValueChange = { taskText = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("नया टास्क लिखें") },
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                val value = taskText.trim()
+                if (value.isNotEmpty()) {
+                    onAdd(value)
+                    taskText = ""
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF254B70))
+        ) { Text("＋  टास्क जोड़ें", color = Color.White) }
+        Text("बाकी टास्क: ${tasks.size}", color = Cyan, fontWeight = FontWeight.Bold)
+        if (tasks.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                Text("अभी कोई टास्क नहीं है। ऊपर से पहला टास्क जोड़ें या बोलें: टास्क जोड़ो Maths revision", color = Muted, modifier = Modifier.padding(16.dp))
+            }
+        } else {
+            tasks.forEachIndexed { index, task ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${index + 1}. $task", color = Color.White, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                        TextButton(onClick = { onComplete(index) }) { Text("पूरा", color = Cyan) }
+                        TextButton(onClick = { onDelete(index) }) { Text("हटाएँ", color = Color(0xFFFF8585)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun HomePage(
     assistantOn: Boolean,
     listening: Boolean,
