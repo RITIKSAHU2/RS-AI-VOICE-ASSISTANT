@@ -365,6 +365,51 @@ private fun SettingsPage(
 }
 
 @Composable
+private fun VoiceSecuritySection(
+    configured: Boolean,
+    onSave: (String, String, String, String) -> Boolean
+) {
+    var oldPin by remember { mutableStateOf("") }
+    var oldPassword by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("VOICE SECURITY", color = Gold, fontWeight = FontWeight.Bold)
+            Text(if (configured) "PIN और password बदलने के लिए पुराने दोनों credentials डालें।" else "Voice settings की सुरक्षा के लिए 8-digit PIN और 8-character password सेट करें।", color = Muted, fontSize = 11.sp)
+            if (configured) {
+                OutlinedTextField(value = oldPin, onValueChange = { oldPin = it.filter(Char::isDigit).take(8) }, label = { Text("पुराना 8-digit PIN") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = oldPassword, onValueChange = { oldPassword = it.take(8) }, label = { Text("पुराना 8-character password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8) }, label = { Text("नया 8-digit PIN") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN दोबारा लिखें") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = password, onValueChange = { password = it.take(8) }, label = { Text("नया 8-character password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it.take(8) }, label = { Text("Password दोबारा लिखें") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (message.isNotBlank()) Text(message, color = Cyan, fontSize = 11.sp)
+            Button(onClick = {
+                message = when {
+                    pin.length != 8 -> "PIN ठीक 8 अंकों का होना चाहिए।"
+                    confirmPin != pin -> "दोनों PIN एक जैसे नहीं हैं।"
+                    password.length != 8 -> "Password ठीक 8 characters का होना चाहिए।"
+                    confirmPassword != password -> "दोनों password एक जैसे नहीं हैं।"
+                    !onSave(oldPin, oldPassword, pin, password) -> "पुराना PIN या password गलत है।"
+                    else -> {
+                        oldPin = ""; oldPassword = ""; pin = ""; confirmPin = ""; password = ""; confirmPassword = ""
+                        "Voice Security credentials सुरक्षित रूप से सेव हो गए।"
+                    }
+                }
+            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))) {
+                Text(if (configured) "UPDATE SECURITY" else "SET VOICE SECURITY")
+            }
+            Text("Credentials Android Keystore key से सुरक्षित HMAC रूप में रखे जाते हैं; plain text में सेव नहीं होते।", color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
 private fun HistoryPage(history: List<String>) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text("VOICE HISTORY", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
