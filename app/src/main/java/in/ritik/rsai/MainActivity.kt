@@ -386,7 +386,12 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         voiceOptions = voiceOptions(),
                         selectedVoiceName = selectedVoiceName(),
                         onSelectVoice = onSelectVoice,
-                        onPreviewVoice = { onSpeak(if (speechLanguage == "hi-IN") "नमस्ते! यह RS AI की चुनी हुई आवाज़ का नमूना है।" else "Hello! This is a preview of the selected RS AI voice.") }
+                        onPreviewVoice = { onSpeak(if (speechLanguage == "hi-IN") "नमस्ते! यह RS AI की चुनी हुई आवाज़ का नमूना है।" else "Hello! This is a preview of the selected RS AI voice.") },
+                        onClearLocalData = {
+                            history.clear()
+                            historyPrefs.edit().remove("items").apply()
+                            context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE).edit().remove("chat_history").apply()
+                        }
                     )
                     "History" -> HistoryPage(history, onClear = {
                         history.clear()
@@ -518,8 +523,10 @@ private fun SettingsPage(
     voiceOptions: List<VoiceOption>,
     selectedVoiceName: String,
     onSelectVoice: (String) -> Unit,
-    onPreviewVoice: () -> Unit
+    onPreviewVoice: () -> Unit,
+    onClearLocalData: () -> Unit
 ) {
+    var showClearDataConfirm by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("SETTINGS", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Text("Assistant और voice preferences", color = Muted, fontSize = 12.sp)
@@ -559,7 +566,33 @@ private fun SettingsPage(
         Spacer(Modifier.height(12.dp))
         Button(onClick = onStopSpeaking, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))) { Text("STOP VOICE") }
         Spacer(Modifier.height(10.dp))
-        InfoCard("Privacy", "माइक केवल TAP TO TALK दबाने पर speech recognition के लिए उपयोग होता है। Background listening अभी चालू नहीं है।")
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("PRIVACY & LOCAL DATA", color = Gold, fontWeight = FontWeight.Bold)
+                Text("Voice history और AI chat history इस फ़ोन में सेव होती हैं। इन्हें यहाँ से एक साथ साफ कर सकते हैं।", color = Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { showClearDataConfirm = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2940))) {
+                    Text("CLEAR LOCAL CHAT & VOICE HISTORY")
+                }
+            }
+        }
+        if (showClearDataConfirm) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showClearDataConfirm = false },
+                title = { Text("Clear local history?") },
+                text = { Text("AI chat और voice history इस फ़ोन से साफ हो जाएगी। यह action वापस नहीं होगा।") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onClearLocalData()
+                        showClearDataConfirm = false
+                    }) { Text("CLEAR") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearDataConfirm = false }) { Text("CANCEL") }
+                }
+            )
+        }
+        InfoCard("Microphone privacy", "माइक केवल TAP TO TALK दबाने पर speech recognition के लिए उपयोग होता है। Background listening अभी चालू नहीं है।")
     }
 }
 
