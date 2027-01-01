@@ -171,6 +171,53 @@ class MainActivity : ComponentActivity() {
     private fun processOfflineCommand(input: String): String {
         val q = input.lowercase(Locale.ROOT).trim()
         val now = java.util.Calendar.getInstance()
+        val featurePrefs = getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE)
+        val custom = featurePrefs.getString("custom_command", "").orEmpty().split("\u001F", limit = 2)
+        if (custom.size == 2 && custom[0].isNotBlank() && q.contains(custom[0].lowercase(Locale.ROOT))) return custom[1]
+        if (q.startsWith("जब मैं कहूं ") && q.contains(" जवाब ")) {
+            val parts = input.substringAfter("जब मैं कहूं ").split(" जवाब ", limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                featurePrefs.edit().putString("custom_command", parts[0].trim() + "\u001F" + parts[1].trim()).apply()
+                return "आपकी custom voice command सेव हो गई।"
+            }
+        }
+        if (q.startsWith("नोट लिखो ") || q.startsWith("note ")) {
+            val note = input.substringAfter(" ", "").trim()
+            if (note.isNotBlank()) {
+                val old = featurePrefs.getString("voice_notes", "").orEmpty()
+                featurePrefs.edit().putString("voice_notes", (old + "\u001E" + note).takeLast(12000)).apply()
+                return "आपका नोट सेव हो गया।"
+            }
+        }
+        if (q.contains("मेरे नोट पढ़ो") || q.contains("read my notes")) {
+            val notes = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }.takeLast(5)
+            return if (notes.isEmpty()) "अभी कोई voice note सेव नहीं है।" else "आपके हाल के नोट: " + notes.joinToString("। ")
+        }
+        if (q.startsWith("वेब पर खोजो ") || q.startsWith("search for ") || q.startsWith("गूगल पर खोजो ")) {
+            val query = input.substringAfter(" ").trim()
+            if (query.isNotBlank()) return openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(query))), "वेब खोज")
+        }
+        if (q.startsWith("अलार्म लगाओ ") || q.startsWith("set alarm ")) {
+            val match = Regex("(\\d{1,2})(?::|\\s)(\\d{2})").find(q)
+            if (match != null) {
+                val hour = match.groupValues[1].toIntOrNull()
+                val minute = match.groupValues[2].toIntOrNull()
+                if (hour != null && minute != null && hour in 0..23 && minute in 0..59) {
+                    return try {
+                        startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour).putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "RS AI Reminder").putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false))
+                        "अलार्म सेट करने के लिए Clock स्क्रीन खोल रहा हूँ।"
+                    } catch (_: Exception) { "Clock ऐप नहीं खुल पाया।" }
+                }
+            }
+            return "समय 24-hour format में बोलें, जैसे अलार्म लगाओ 07:30।"
+        }
+        if (q.contains("आज का ब्रीफिंग") || q.contains("daily briefing") || q.contains("दिन की जानकारी")) {
+            val date = java.text.SimpleDateFormat("EEEE, dd MMMM", Locale("hi", "IN")).format(now.time)
+            val time = java.text.SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(now.time)
+            val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            return "आज $date है। अभी समय $time है। " + if (level >= 0) "फ़ोन की बैटरी $level प्रतिशत है। आपका दिन अच्छा रहे।" else "आपका दिन अच्छा रहे।"
+        }
         return when {
             listOf("समय", "टाइम", "time", "बजे").any { q.contains(it) } -> {
                 val fmt = java.text.SimpleDateFormat("hh:mm a", Locale("hi", "IN"))
