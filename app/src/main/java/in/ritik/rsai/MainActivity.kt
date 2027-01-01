@@ -18,6 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -205,6 +208,9 @@ class MainActivity : ComponentActivity() {
         if (q.contains("सभी टास्क हटाओ") || q.contains("clear all tasks")) {
             featurePrefs.edit().remove("voice_tasks").apply()
             return "सभी pending टास्क हटा दिए गए।"
+        }
+        if (q.contains("कमांड मदद") || q.contains("voice help") || q.contains("क्या कर सकते हो")) {
+            return "मैं ये काम कर सकता हूँ: टास्क जोड़ो, मेरे टास्क दिखाओ, टास्क पूरा करो 1, टास्क हटाओ 1, नोट लिखो, मेरे नोट पढ़ो, नोट खोजो, टाइमर लगाओ, अलार्म लगाओ, समय, तारीख और बैटरी बताओ।"
         }
         val savedCommands = featurePrefs.getString("custom_commands", "").orEmpty()
             .split("\u001E").filter { it.contains("\u001F") }
@@ -737,10 +743,15 @@ private fun HomePage(
     recognizedText: String,
     onTalk: () -> Unit
 ) {
+    val orbScale by animateFloatAsState(
+        targetValue = if (listening) 1.10f else 1.0f,
+        animationSpec = tween(durationMillis = 420),
+        label = "rs_ai_orb_scale"
+    )
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
         Box(
-            modifier = Modifier.size(178.dp).background(
+            modifier = Modifier.size(178.dp).graphicsLayer(scaleX = orbScale, scaleY = orbScale).background(
                 Brush.radialGradient(listOf(Color(0xFFB9F8FF), Color(0xFF4A8DFF), Color(0xFF7139C9), Color.Transparent)),
                 CircleShape
             ),
