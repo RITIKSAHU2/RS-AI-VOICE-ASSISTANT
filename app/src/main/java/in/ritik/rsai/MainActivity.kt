@@ -280,14 +280,15 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     credentialsConfigured: Boolean,
     onSaveCredentials: (String, String, String, String) -> Boolean
 ) {
-    var assistantOn by remember { mutableStateOf(true) }
-    var wakeWordOn by remember { mutableStateOf(false) }
+    val appPrefs = remember { context.getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE) }
+    var assistantOn by remember { mutableStateOf(appPrefs.getBoolean("assistant_on", true)) }
+    var wakeWordOn by remember { mutableStateOf(appPrefs.getBoolean("wake_word_on", false)) }
     var recognizedText by remember { mutableStateOf("नमस्ते! मैं RS AI हूँ।") }
     var listening by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf("Home") }
-    var speechRate by remember { mutableStateOf(1.0f) }
-    var speechPitch by remember { mutableStateOf(1.0f) }
-    var speechLanguage by remember { mutableStateOf("hi-IN") }
+    var speechRate by remember { mutableStateOf(appPrefs.getFloat("speech_rate", 1.0f)) }
+    var speechPitch by remember { mutableStateOf(appPrefs.getFloat("speech_pitch", 1.0f)) }
+    var speechLanguage by remember { mutableStateOf(appPrefs.getString("speech_language", "hi-IN").orEmpty()) }
     val context = LocalContext.current
     val historyPrefs = remember { context.getSharedPreferences("rs_ai_voice_history", Context.MODE_PRIVATE) }
     val history = remember {
@@ -339,17 +340,17 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                 when (currentPage) {
                     "Settings" -> SettingsPage(
                         assistantOn = assistantOn,
-                        onAssistantChange = { assistantOn = it; if (!it) listening = false },
+                        onAssistantChange = { assistantOn = it; appPrefs.edit().putBoolean("assistant_on", it).apply(); if (!it) listening = false },
                         wakeWordOn = wakeWordOn,
-                        onWakeWordChange = { wakeWordOn = it },
+                        onWakeWordChange = { wakeWordOn = it; appPrefs.edit().putBoolean("wake_word_on", it).apply() },
                         speechRate = speechRate,
-                        onRateChange = { speechRate = it; onSpeechRateChange(it) },
+                        onRateChange = { speechRate = it; appPrefs.edit().putFloat("speech_rate", it).apply(); onSpeechRateChange(it) },
                         speechPitch = speechPitch,
-                        onPitchChange = { speechPitch = it; onSpeechPitchChange(it) },
+                        onPitchChange = { speechPitch = it; appPrefs.edit().putFloat("speech_pitch", it).apply(); onSpeechPitchChange(it) },
                         credentialsConfigured = credentialsConfigured,
                         onSaveCredentials = onSaveCredentials,
                         speechLanguage = speechLanguage,
-                        onLanguageChange = { speechLanguage = it },
+                        onLanguageChange = { speechLanguage = it; appPrefs.edit().putString("speech_language", it).apply() },
                         onStopSpeaking = onStopSpeaking,
                         voiceOptions = voiceOptions(),
                         selectedVoiceName = selectedVoiceName(),
