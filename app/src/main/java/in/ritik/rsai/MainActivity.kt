@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
     private fun credentialMac(value: String): String {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "RS_AI_VOICE_SECURITY_KEY"
-        var key = store.getKey(alias, null) as? java.security.SecretKey
+        var key = store.getKey(alias, null) as? javax.crypto.SecretKey
         if (key == null) {
             val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore")
             generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY).setDigests(KeyProperties.DIGEST_SHA256).build())
@@ -115,10 +115,14 @@ class MainActivity : ComponentActivity() {
         securePrefs.edit().putString(name, credentialMac(value)).apply()
     }
 
-    private fun verifyCredential(name: String, value: String): Boolean = try {
-        val saved = securePrefs.getString(name, null) ?: return false
-        java.security.MessageDigest.isEqual(saved.toByteArray(), credentialMac(value).toByteArray())
-    } catch (_: Exception) { false }
+    private fun verifyCredential(name: String, value: String): Boolean {
+        return try {
+            val saved = securePrefs.getString(name, null) ?: return false
+            java.security.MessageDigest.isEqual(saved.toByteArray(), credentialMac(value).toByteArray())
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private fun speak(message: String) {
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "rs-ai-response")
