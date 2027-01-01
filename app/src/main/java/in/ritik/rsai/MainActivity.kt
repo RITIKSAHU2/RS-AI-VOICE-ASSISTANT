@@ -238,11 +238,11 @@ class MainActivity : ComponentActivity() {
         val completedTaskList = featurePrefs.getString("completed_tasks", "").orEmpty()
             .split("\u001E").filter { it.isNotBlank() }.toMutableList()
         if (q.contains("बाकी टास्क कितने") || q.contains("pending task count") || q.contains("count pending tasks")) {
-            return "आपके \${taskList.size} pending टास्क हैं।"
+            return "आपके ${taskList.size} pending टास्क हैं।"
         }
         if (q.contains("पूरे हुए टास्क दिखाओ") || q.contains("completed tasks दिखाओ") || q.contains("show completed tasks")) {
             return if (completedTaskList.isEmpty()) "अभी कोई टास्क पूरा मार्क नहीं किया गया है।"
-            else "पूरे हुए टास्क: " + completedTaskList.takeLast(20).mapIndexed { i, item -> "\${i + 1}. $item" }.joinToString("। ")
+            else "पूरे हुए टास्क: " + completedTaskList.takeLast(20).mapIndexed { i, item -> "${i + 1}. $item" }.joinToString("। ")
         }
         if (q.contains("आखिरी टास्क वापस लाओ") || q.contains("undo last completed task")) {
             val last = completedTaskList.lastOrNull()
@@ -303,6 +303,56 @@ class MainActivity : ComponentActivity() {
                 if (taskMeta.optJSONObject(task)?.optString("category", "").equals(category, true)) "${i + 1}. $task" else null
             }
             return if (matches.isEmpty()) "$category category में कोई task नहीं मिला।" else matches.joinToString("। ")
+        }
+        // Task maintenance: rename and search without changing task numbering.
+        if (q.startsWith("टास्क का नाम बदलो ") || q.startsWith("rename task ")) {
+            val prefix = if (q.startsWith("टास्क का नाम बदलो ")) "टास्क का नाम बदलो " else "rename task "
+            val rest = input.substring(prefix.length).trim()
+            val number = rest.substringBefore(" ").toIntOrNull()
+            val replacement = rest.substringAfter(" ", "").trim().replace("\u001E", " ").replace("\u001F", " ")
+            if (number == null || number !in 1..taskList.size || replacement.isBlank()) return "कमांड: rename task 1 नया task नाम"
+            val old = taskList[number - 1]
+            taskList[number - 1] = replacement.take(160)
+            featurePrefs.edit().putString("voice_tasks", taskList.joinToString("\u001E")).apply()
+            return "टास्क $number का नाम '$old' से बदलकर '${taskList[number - 1]}' कर दिया।"
+        }
+        if (q.startsWith("टास्क खोजो ") || q.startsWith("search task ")) {
+            val term = input.substringAfter(" ").substringAfter(" ").trim()
+            if (term.isBlank()) return "कमांड: search task assignment"
+            val matches = taskList.mapIndexedNotNull { i, task ->
+                if (task.contains(term, true)) "${i + 1}. $task" else null
+            }
+            return if (matches.isEmpty()) "इस शब्द से मिलता कोई pending task नहीं मिला।" else "मिले हुए टास्क: " + matches.joinToString("। ")
+        }
+        // Named-note maintenance.
+        if (q.contains("मेरे नाम वाले नोट दिखाओ") || q.contains("list named notes")) {
+            val named = try { JSONObject(featurePrefs.getString("named_notes", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            if (named.length() == 0) return "अभी कोई नाम वाला नोट सेव नहीं है।"
+            val names = named.keys().asSequence().toList().sorted()
+            return "आपके नाम वाले नोट: " + names.joinToString("। ")
+        }
+        if (q.startsWith("नाम वाला नोट हटाओ ") || q.startsWith("delete named note ")) {
+            val prefix = if (q.startsWith("नाम वाला नोट हटाओ ")) "नाम वाला नोट हटाओ " else "delete named note "
+            val name = input.substring(prefix.length).trim()
+            if (name.isBlank()) return "कमांड: delete named note College"
+            val named = try { JSONObject(featurePrefs.getString("named_notes", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            if (!named.has(name)) return "इस नाम का नोट नहीं मिला।"
+            named.remove(name)
+            featurePrefs.edit().putString("named_notes", named.toString()).apply()
+            return "'$name' नाम वाला नोट हटा दिया गया।"
+        }
+        if (q.startsWith("नाम वाले नोट में जोड़ो ") || q.startsWith("append named note ")) {
+            val prefix = if (q.startsWith("नाम वाले नोट में जोड़ो ")) "नाम वाले नोट में जोड़ो " else "append named note "
+            val rest = input.substring(prefix.length).trim()
+            val splitAt = rest.indexOf(" : ")
+            if (splitAt <= 0 || splitAt >= rest.length - 3) return "कमांड: append named note College : नया text"
+            val name = rest.substring(0, splitAt).trim().take(50)
+            val addition = rest.substring(splitAt + 3).trim().take(1000)
+            val named = try { JSONObject(featurePrefs.getString("named_notes", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            if (!named.has(name)) return "इस नाम का नोट नहीं मिला। पहले इसे सेव करें।"
+            named.put(name, (named.optString(name) + "\n" + addition).take(2000))
+            featurePrefs.edit().putString("named_notes", named.toString()).apply()
+            return "'$name' नोट में नया text जोड़ दिया गया।"
         }
         if (q.startsWith("नोट नाम से सेव करो ") || q.startsWith("save named note ")) {
             val prefix = if (q.startsWith("नोट नाम से सेव करो ")) "नोट नाम से सेव करो " else "save named note "
@@ -410,7 +460,7 @@ class MainActivity : ComponentActivity() {
             val number = Regex("[0-9]+").find(q)?.value?.toIntOrNull()
             val notes = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }
             if (number == null || number !in 1..notes.size) return "सही नोट नंबर बोलें। पहले मेरे नोट पढ़ो कहें।"
-            return "नोट नंबर $number: \${notes[number - 1]}"
+            return "नोट नंबर $number: ${notes[number - 1]}"
         }
         if (q.startsWith("नोट हटाओ ") || q.startsWith("delete note ")) {
             val number = Regex("[0-9]+").find(q)?.value?.toIntOrNull()
