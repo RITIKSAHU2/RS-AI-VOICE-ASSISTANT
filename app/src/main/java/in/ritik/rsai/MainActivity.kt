@@ -211,10 +211,38 @@ class MainActivity : ComponentActivity() {
             listOf("ब्राउज़र खोल", "इंटरनेट खोल", "browser", "open internet").any { q.contains(it) } -> {
                 openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")), "Browser")
             }
+            listOf("कैलकुलेटर खोल", "calculator", "गणना").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR), "Calculator")
+            listOf("कैलेंडर खोल", "calendar").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR), "Calendar")
+            listOf("कॉन्टैक्ट खोल", "contacts", "संपर्क खोल").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("content://contacts/people/")), "Contacts")
+            listOf("मैसेज खोल", "messages", "संदेश खोल").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING), "Messages")
+            listOf("फोन खोल", "डायलर खोल", "dialer", "phone app").any { q.contains(it) } -> openExternal(Intent(Intent.ACTION_DIAL), "Phone dialer")
+            listOf("सेल्फी", "फ्रंट कैमरा", "front camera").any { q.contains(it) } -> openExternal(Intent("android.media.action.IMAGE_CAPTURE").putExtra("android.intent.extras.CAMERA_FACING", 1), "Front camera")
             listOf("नमस्ते", "हेलो", "hello", "hi ").any { q.contains(it) } -> "नमस्ते! बताइए, मैं आपकी क्या मदद करूँ?"
             listOf("धन्यवाद", "थैंक यू", "thank you").any { q.contains(it) } -> "आपका स्वागत है!"
             else -> "यह कमांड अभी मेरी ऑफलाइन सूची में नहीं है। समय, तारीख, बैटरी, Wi-Fi, Bluetooth, Settings या Alarm पूछकर देखें।"
         }
+    }
+
+    private fun checkAiServer(endpoint: String, callback: (String) -> Unit) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            val result = try {
+                val url = URL(endpoint.trim().trimEnd('/') + "/health")
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                }
+                val code = connection.responseCode
+                if (code in 200..299) "कनेक्शन सफल है। RS AI Server उपलब्ध है।"
+                else "Server ने HTTP $code जवाब दिया। Worker settings जाँचें।"
+            } catch (_: Exception) {
+                "Server से कनेक्शन नहीं हो पाया। URL और इंटरनेट जाँचें।"
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread { callback(result) }
+        }.start()
     }
 
     private fun askGenerativeAi(endpoint: String, prompt: String, callback: (String) -> Unit) {
@@ -283,6 +311,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     credentialsConfigured: Boolean,
     onSaveCredentials: (String, String, String, String) -> Boolean
 ) {
+    val context = LocalContext.current
     val appPrefs = remember { context.getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE) }
     var assistantOn by remember { mutableStateOf(appPrefs.getBoolean("assistant_on", true)) }
     var wakeWordOn by remember { mutableStateOf(appPrefs.getBoolean("wake_word_on", false)) }
@@ -292,7 +321,6 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     var speechRate by remember { mutableStateOf(appPrefs.getFloat("speech_rate", 1.0f)) }
     var speechPitch by remember { mutableStateOf(appPrefs.getFloat("speech_pitch", 1.0f)) }
     var speechLanguage by remember { mutableStateOf(appPrefs.getString("speech_language", "hi-IN").orEmpty()) }
-    val context = LocalContext.current
     val historyPrefs = remember { context.getSharedPreferences("rs_ai_voice_history", Context.MODE_PRIVATE) }
     val history = remember {
         mutableStateListOf<String>().apply {
@@ -364,7 +392,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         history.clear()
                         historyPrefs.edit().remove("items").apply()
                     })
-                    "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi)
+                    "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi, onCheckAi = { endpoint, callback -> checkAiServer(endpoint) { result -> callback(result) } })
                     else -> HomePage(
                         assistantOn = assistantOn,
                         listening = listening,
@@ -617,7 +645,7 @@ private fun VoiceSecuritySection(
 }
 
 @Composable
-private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (String) -> Unit) -> Unit) {
+private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (String) -> Unit) -> Unit, onCheckAi: (String, (String) -> Unit) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("rs_ai_cloud", Context.MODE_PRIVATE) }
     var endpoint by remember { mutableStateOf(prefs.getString("worker_url", "").orEmpty()) }
@@ -704,8 +732,8 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                 Text(answer, color = Color.White, fontSize = 14.sp)
                 conversation.takeLast(6).forEach { pair ->
                     Spacer(Modifier.height(10.dp))
-                    Text("आप: \${pair.first}", color = Gold, fontSize = 12.sp)
-                    Text("RS AI: \${pair.second}", color = Color.White, fontSize = 13.sp)
+                    Text("आप: " + pair.first, color = Gold, fontSize = 12.sp)
+                    Text("RS AI: " + pair.second, color = Color.White, fontSize = 13.sp)
                 }
                 if (loading) {
                     Spacer(Modifier.height(8.dp))
@@ -715,6 +743,16 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, label = { Text("Cloudflare Worker URL") }, placeholder = { Text("https://your-worker.workers.dev") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(
+            onClick = {
+                val clean = endpoint.trim().trimEnd('/')
+                if (clean.startsWith("https://") && clean.endsWith(".workers.dev")) {
+                    onCheckAi(clean) { answer = it }
+                } else answer = "पहले सही HTTPS Worker URL सेव करें।"
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF167A70))
+        ) { Text("TEST AI SERVER CONNECTION") }
         Button(
             onClick = {
                 val clean = endpoint.trim().trimEnd('/')
@@ -735,7 +773,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                 onClick = {
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, prefs.getString("speech_language", "hi-IN").orEmpty())
                         putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से अपना सवाल बोलें")
                     }
                     try { voiceQuestionLauncher.launch(intent) }
