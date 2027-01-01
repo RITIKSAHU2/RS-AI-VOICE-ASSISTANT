@@ -929,6 +929,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
     } }
     var mode by remember { mutableStateOf(prefs.getString("chat_mode", "General AI").orEmpty()) }
     var loading by remember { mutableStateOf(false) }
+    var autoSpeak by remember { mutableStateOf(prefs.getBoolean("auto_speak", true)) }
 
     fun submitQuestion(rawQuestion: String) {
         val q = rawQuestion.trim()
@@ -965,7 +966,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                 while (conversation.size > 40) conversation.removeAt(0)
                 prefs.edit().putString("chat_history", conversation.joinToString("\u001E") { it.first + "\u001F" + it.second }).apply()
                 loading = false
-                onSpeak(response)
+                if (autoSpeak) onSpeak(response)
             }
         }
     }
@@ -1007,6 +1008,28 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Text("SMART SUGGESTIONS", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        val suggestions = when (mode) {
+            "Study", "Notes" -> listOf("इस topic के short notes बनाओ", "एक आसान example दो", "मुख्य points समझाओ")
+            "Coding" -> listOf("एक beginner code example दो", "इस code की गलती समझाओ", "मुझे step-by-step सिखाओ")
+            "Translate" -> listOf("इसे English में translate करो", "इसे Hindi में translate करो", "इसका आसान अर्थ बताओ")
+            "Interview" -> listOf("मेरा practice interview शुरू करो", "मेरे जवाब पर feedback दो", "एक आसान सवाल पूछो")
+            "Grammar", "Writing" -> listOf("इस text को सुधारो", "इसे professional बनाओ", "इसे सरल Hindi में लिखो")
+            else -> listOf("आज का छोटा plan बनाओ", "इसे आसान भाषा में समझाओ", "तीन उपयोगी सुझाव दो")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            suggestions.forEach { suggestion ->
+                Button(onClick = { question = suggestion }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24314D))) {
+                    Text(suggestion, fontSize = 9.sp, maxLines = 3)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SettingRow("AUTO SPEAK AI REPLIES", "AI का जवाब अपने आप आवाज़ में सुनें", autoSpeak, {
+            autoSpeak = it
+            prefs.edit().putBoolean("auto_speak", it).apply()
+        })
         Spacer(Modifier.height(12.dp))
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(14.dp)) {
@@ -1071,6 +1094,30 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             }
         }
         Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                val transcript = buildString {
+                    appendLine("RS AI CHAT EXPORT")
+                    appendLine("Mode: $mode")
+                    appendLine()
+                    conversation.forEach { (userText, aiText) ->
+                        appendLine("आप: $userText")
+                        appendLine("RS AI: $aiText")
+                        appendLine()
+                    }
+                }
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "RS AI Chat - $mode")
+                    putExtra(Intent.EXTRA_TEXT, transcript)
+                }
+                try { context.startActivity(Intent.createChooser(shareIntent, "Chat export करें")) }
+                catch (_: Exception) { answer = "Chat export अभी उपलब्ध नहीं है।" }
+            },
+            enabled = conversation.isNotEmpty() && !loading,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF167A70))
+        ) { Text("EXPORT CHAT • TXT / SHARE") }
         Button(
             onClick = {
                 if (!loading) {
