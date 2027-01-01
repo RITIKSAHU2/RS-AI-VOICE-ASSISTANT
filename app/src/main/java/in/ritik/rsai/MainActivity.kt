@@ -535,6 +535,23 @@ class MainActivity : ComponentActivity() {
             listOf("कैमरा खोल", "कैमरा", "camera", "take a photo").any { q.contains(it) } -> {
                 openExternal(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), "कैमरा")
             }
+            // Natural Hindi shortcuts for searching videos and songs on YouTube.
+            q.startsWith("वीडियो लगाओ ") || q.startsWith("वीडियो खोजो ") ||
+                q.startsWith("गाना चलाओ ") || q.startsWith("गाना खोजो ") -> {
+                val prefix = listOf("वीडियो लगाओ ", "वीडियो खोजो ", "गाना चलाओ ", "गाना खोजो ").first { q.startsWith(it) }
+                val searchText = input.substring(prefix.length).trim()
+                if (searchText.isBlank()) "कौन-सा वीडियो या गाना खोजना है?"
+                else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(searchText))), "YouTube में $searchText खोज")
+            }
+            q.endsWith(" यूट्यूब पर लगाओ") || q.endsWith(" youtube पर लगाओ") -> {
+                val searchText = input.replace(Regex("(?i)\\s+(यूट्यूब|youtube) पर लगाओ$"), "").trim()
+                if (searchText.isBlank()) "YouTube पर क्या खोजना है?"
+                else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(searchText))), "YouTube में $searchText खोज")
+            }
+            listOf("मोटू पतलू लगाओ", "मोटू पतलू चलाओ", "तारक मेहता लगाओ", "तारक मेहता चलाओ").any { q == it } -> {
+                val searchText = input.trim().replace(Regex("(?i)\\s+(लगाओ|चलाओ)$"), "")
+                openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(searchText))), "YouTube में $searchText खोज")
+            }
             listOf("youtube में ", "यूट्यूब में ", "youtube पर ", "यूट्यूब पर ", "youtube search ", "यूट्यूब सर्च ").any { q.startsWith(it) } -> {
                 val prefix = listOf("youtube में ", "यूट्यूब में ", "youtube पर ", "यूट्यूब पर ", "youtube search ", "यूट्यूब सर्च ").first { q.startsWith(it) }
                 val searchText = input.substring(prefix.length).trim()
