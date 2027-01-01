@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -191,9 +192,31 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
                 "Alarm स्क्रीन खोल रहा हूँ।"
             }
+            listOf("कैमरा खोल", "कैमरा", "camera", "take a photo").any { q.contains(it) } -> {
+                openExternal(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), "कैमरा")
+            }
+            listOf("यूट्यूब खोल", "यूट्यूब", "youtube").any { q.contains(it) } -> {
+                openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com")), "YouTube")
+            }
+            listOf("मैप खोल", "मैप्स", "नक्शा", "maps", "google maps").any { q.contains(it) } -> {
+                openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=nearby places")), "Google Maps")
+            }
+            listOf("ब्राउज़र खोल", "इंटरनेट खोल", "browser", "open internet").any { q.contains(it) } -> {
+                openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")), "Browser")
+            }
             listOf("नमस्ते", "हेलो", "hello", "hi ").any { q.contains(it) } -> "नमस्ते! बताइए, मैं आपकी क्या मदद करूँ?"
             listOf("धन्यवाद", "थैंक यू", "thank you").any { q.contains(it) } -> "आपका स्वागत है!"
             else -> "यह कमांड अभी मेरी ऑफलाइन सूची में नहीं है। समय, तारीख, बैटरी, Wi-Fi, Bluetooth, Settings या Alarm पूछकर देखें।"
+        }
+    }
+
+    private fun openExternal(intent: Intent, label: String): String {
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            "$label खोल रहा हूँ।"
+        } catch (_: Exception) {
+            "$label खोलने के लिए इस फ़ोन में उपयुक्त ऐप उपलब्ध नहीं है।"
         }
     }
 
@@ -227,7 +250,13 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onSpeak: (String) -> U
     var speechRate by remember { mutableStateOf(1.0f) }
     var speechPitch by remember { mutableStateOf(1.0f) }
     var speechLanguage by remember { mutableStateOf("hi-IN") }
-    val history = remember { mutableStateListOf<String>() }
+    val context = LocalContext.current
+    val historyPrefs = remember { context.getSharedPreferences("rs_ai_voice_history", Context.MODE_PRIVATE) }
+    val history = remember {
+        mutableStateListOf<String>().apply {
+            addAll(historyPrefs.getString("items", "").orEmpty().split("\u001F").filter { it.isNotBlank() }.take(50))
+        }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -240,6 +269,8 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onSpeak: (String) -> U
             val response = onProcessCommand(spoken)
             recognizedText = response
             history.add(0, "आप: $spoken\\nRS AI: $response")
+            while (history.size > 50) history.removeAt(history.lastIndex)
+            historyPrefs.edit().putString("items", history.joinToString("\u001F")).apply()
             onSpeak(response)
         } else {
             recognizedText = "आवाज़ समझ नहीं आई। दोबारा कोशिश करें।"
