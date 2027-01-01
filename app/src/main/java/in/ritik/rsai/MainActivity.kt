@@ -394,7 +394,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         Icon(Icons.Default.History, contentDescription = null)
                     }
                     NavItem("AI", currentPage == "AI Chat", { currentPage = "AI Chat" }) {
-                        Text("AI", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     NavItem("Settings", currentPage == "Settings", { currentPage = "Settings" }) {
                         Icon(Icons.Default.Settings, contentDescription = null)
@@ -779,10 +779,11 @@ private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit, icon:
         colors = ButtonDefaults.buttonColors(
             containerColor = if (selected) Color(0xFF254F91) else Color(0xFF17213A)
         ),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 8.dp)
     ) {
         icon()
-        Text("  $label", fontSize = 11.sp)
+        Text(" $label", fontSize = 10.sp, maxLines = 1)
     }
 }
 
