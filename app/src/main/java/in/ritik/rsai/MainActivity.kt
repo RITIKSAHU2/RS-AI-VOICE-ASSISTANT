@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeUp
@@ -31,12 +33,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,16 +56,29 @@ private val Night = Color(0xFF080D1C)
 private val Gold = Color(0xFFFFD477)
 private val Cyan = Color(0xFF55DDF5)
 private val Muted = Color(0xFF9BA9C5)
+private val Panel = Color(0xFF18233D)
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
+    private var speechRate = 1.0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) tts?.language = Locale("hi", "IN")
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("hi", "IN")
+                tts?.setSpeechRate(speechRate)
+            }
         }
-        setContent { RsAiHome(onSpeak = { speak(it) }) }
+        setContent {
+            RsAiApp(
+                onSpeak = { speak(it) },
+                onSpeechRateChange = { rate ->
+                    speechRate = rate
+                    tts?.setSpeechRate(rate)
+                }
+            )
+        }
     }
 
     private fun speak(message: String) {
@@ -78,11 +94,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RsAiHome(onSpeak: (String) -> Unit) {
+private fun RsAiApp(onSpeak: (String) -> Unit, onSpeechRateChange: (Float) -> Unit) {
     var assistantOn by remember { mutableStateOf(true) }
     var wakeWordOn by remember { mutableStateOf(false) }
     var recognizedText by remember { mutableStateOf("नमस्ते! मैं RS AI हूँ।") }
     var listening by remember { mutableStateOf(false) }
+    var currentPage by remember { mutableStateOf("Home") }
+    var speechRate by remember { mutableStateOf(1.0f) }
+    val history = remember { mutableStateListOf<String>() }
 
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -93,6 +112,7 @@ private fun RsAiHome(onSpeak: (String) -> Unit) {
             ?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
             recognizedText = spoken
+            history.add(0, spoken)
             onSpeak("आपने कहा: $spoken")
         } else {
             recognizedText = "आवाज़ समझ नहीं आई। दोबारा कोशिश करें।"
@@ -104,13 +124,8 @@ private fun RsAiHome(onSpeak: (String) -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF111B36), Night, Color(0xFF130D27))
-                        )
-                    )
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .background(Brush.verticalGradient(listOf(Color(0xFF111B36), Night, Color(0xFF130D27))))
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -121,91 +136,212 @@ private fun RsAiHome(onSpeak: (String) -> Unit) {
                         Text("RITIK APP STUDIO", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text("RS AI", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                     }
-                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Gold, modifier = Modifier.size(26.dp))
-                }
-
-                Spacer(Modifier.height(34.dp))
-                Box(
-                    modifier = Modifier
-                        .size(190.dp)
-                        .background(
-                            Brush.radialGradient(listOf(Color(0xFFB9F8FF), Color(0xFF4A8DFF), Color(0xFF7139C9), Color.Transparent)),
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(126.dp)
-                            .background(
-                                Brush.linearGradient(listOf(Color(0xFF8DEBFF), Color(0xFFB18BFF), Color(0xFFFFB6D9))),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Mic, contentDescription = "RS AI microphone", tint = Color.White, modifier = Modifier.size(54.dp))
-                    }
+                    Text("SMART ASSISTANT", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(Modifier.height(18.dp))
-                Text(if (listening) "LISTENING…" else "YOUR SMART VOICE ASSISTANT", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(18.dp))
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF18233D))
-                ) {
-                    Column(Modifier.padding(18.dp)) {
-                        Text("RS AI", color = Gold, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text(recognizedText, color = Color.White, fontSize = 16.sp)
-                    }
-                }
-
-                Spacer(Modifier.height(22.dp))
-                Button(
-                    onClick = {
-                        if (assistantOn) {
-                            listening = true
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से बोलकर पूछें")
-                            }
-                            try {
-                                speechLauncher.launch(intent)
-                            } catch (_: Exception) {
-                                listening = false
-                                recognizedText = "इस फ़ोन में Speech Recognition उपलब्ध नहीं है।"
+                when (currentPage) {
+                    "Settings" -> SettingsPage(
+                        assistantOn = assistantOn,
+                        onAssistantChange = { assistantOn = it; if (!it) listening = false },
+                        wakeWordOn = wakeWordOn,
+                        onWakeWordChange = { wakeWordOn = it },
+                        speechRate = speechRate,
+                        onRateChange = {
+                            speechRate = it
+                            onSpeechRateChange(it)
+                        }
+                    )
+                    "History" -> HistoryPage(history)
+                    else -> HomePage(
+                        assistantOn = assistantOn,
+                        listening = listening,
+                        recognizedText = recognizedText,
+                        onTalk = {
+                            if (assistantOn) {
+                                listening = true
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से बोलकर पूछें")
+                                }
+                                try {
+                                    speechLauncher.launch(intent)
+                                } catch (_: Exception) {
+                                    listening = false
+                                    recognizedText = "इस फ़ोन में Speech Recognition उपलब्ध नहीं है।"
+                                }
                             }
                         }
-                    },
-                    enabled = assistantOn,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8), disabledContainerColor = Color.DarkGray),
-                    modifier = Modifier.fillMaxWidth().height(58.dp)
-                ) {
-                    Icon(Icons.Default.Mic, contentDescription = null)
-                    Text("  TAP TO TALK", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    )
                 }
-
-                Spacer(Modifier.height(22.dp))
-                SettingRow("Assistant", "मुख्य असिस्टेंट चालू / बंद", assistantOn) {
-                    assistantOn = it
-                    if (!it) listening = false
-                }
-                SettingRow("Hey RS", "Wake word (अभी सेटअप बाकी है)", wakeWordOn) { wakeWordOn = it }
 
                 Spacer(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = null, tint = Muted, modifier = Modifier.size(16.dp))
-                    Text("  Hindi • English • Hinglish", color = Muted, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NavItem("Home", currentPage == "Home", { currentPage = "Home" }) {
+                        Icon(Icons.Default.Home, contentDescription = null)
+                    }
+                    NavItem("History", currentPage == "History", { currentPage = "History" }) {
+                        Icon(Icons.Default.History, contentDescription = null)
+                    }
+                    NavItem("Settings", currentPage == "Settings", { currentPage = "Settings" }) {
+                        Icon(Icons.Default.Settings, contentDescription = null)
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Version 1.0.0 • RITIK APP STUDIO", color = Color(0xFF65718C), fontSize = 10.sp)
+                Text("Version 1.1.0 • RITIK APP STUDIO", color = Color(0xFF65718C), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
         }
+    }
+}
+
+@Composable
+private fun HomePage(
+    assistantOn: Boolean,
+    listening: Boolean,
+    recognizedText: String,
+    onTalk: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier.size(178.dp).background(
+                Brush.radialGradient(listOf(Color(0xFFB9F8FF), Color(0xFF4A8DFF), Color(0xFF7139C9), Color.Transparent)),
+                CircleShape
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.size(120.dp).background(
+                    Brush.linearGradient(listOf(Color(0xFF8DEBFF), Color(0xFFB18BFF), Color(0xFFFFB6D9))),
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = "RS AI microphone", tint = Color.White, modifier = Modifier.size(52.dp))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(if (listening) "LISTENING…" else "YOUR SMART VOICE ASSISTANT", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.padding(17.dp)) {
+                Text("RS AI", color = Gold, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(recognizedText, color = Color.White, fontSize = 16.sp)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onTalk,
+            enabled = assistantOn,
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8), disabledContainerColor = Color.DarkGray),
+            modifier = Modifier.fillMaxWidth().height(56.dp)
+        ) {
+            Icon(Icons.Default.Mic, contentDescription = null)
+            Text("  TAP TO TALK", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(if (assistantOn) "Assistant is ON" else "Assistant is OFF", color = if (assistantOn) Cyan else Muted, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Text("Hindi speech input • Hindi voice response", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    assistantOn: Boolean,
+    onAssistantChange: (Boolean) -> Unit,
+    wakeWordOn: Boolean,
+    onWakeWordChange: (Boolean) -> Unit,
+    speechRate: Float,
+    onRateChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("SETTINGS", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("Assistant और voice preferences", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        SettingRow("Assistant", "मुख्य असिस्टेंट चालू / बंद", assistantOn, onAssistantChange)
+        SettingRow("Hey RS", "Wake-word engine अभी उपलब्ध नहीं है", wakeWordOn, onWakeWordChange)
+        Spacer(Modifier.height(16.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Voice Speed", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("बोलने की गति: ${String.format(Locale.US, "%.1f", speechRate)}x", color = Cyan, fontSize = 12.sp)
+                Slider(value = speechRate, onValueChange = onRateChange, valueRange = 0.7f..1.4f)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        InfoCard("Language", "अभी voice recognition Hindi (hi-IN) पर सेट है। English और Hinglish support अगले voice-engine चरण में जोड़ा जाएगा।")
+        Spacer(Modifier.height(10.dp))
+        InfoCard("Privacy", "माइक केवल TAP TO TALK दबाने पर speech recognition के लिए उपयोग होता है। Background listening अभी चालू नहीं है।")
+    }
+}
+
+@Composable
+private fun HistoryPage(history: List<String>) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("VOICE HISTORY", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("इस session में पहचाने गए वाक्य", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        if (history.isEmpty()) {
+            InfoCard("अभी कोई history नहीं", "आपकी voice requests यहाँ दिखाई देंगी।")
+        } else {
+            history.take(20).forEachIndexed { index, item ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Panel)
+                ) {
+                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${index + 1}.", color = Gold, fontWeight = FontWeight.Bold)
+                        Text("  $item", color = Color.White, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(Modifier.padding(15.dp)) {
+            Text(title, color = Gold, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(description, color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (selected) Color(0xFF254F91) else Color(0xFF17213A)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        icon()
+        Text("  $label", fontSize = 11.sp)
     }
 }
 
