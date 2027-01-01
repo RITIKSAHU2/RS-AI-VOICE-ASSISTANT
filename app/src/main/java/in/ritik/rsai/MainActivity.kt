@@ -742,16 +742,16 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                     "Tasks" -> TasksPage(tasks = tasks, onAdd = { task ->
                         tasks.add(task)
                         while (tasks.size > 100) tasks.removeAt(0)
-                        taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\\u001E")).apply()
+                        taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\u001E")).apply()
                     }, onComplete = { index ->
                         if (index in tasks.indices) {
                             tasks.removeAt(index)
-                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\\u001E")).apply()
+                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\u001E")).apply()
                         }
                     }, onDelete = { index ->
                         if (index in tasks.indices) {
                             tasks.removeAt(index)
-                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\\u001E")).apply()
+                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\u001E")).apply()
                         }
                     })
                     "History" -> HistoryPage(history, onClear = {
