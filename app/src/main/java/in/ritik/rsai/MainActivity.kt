@@ -175,6 +175,10 @@ class MainActivity : ComponentActivity() {
         val q = input.lowercase(Locale.ROOT).trim()
         val now = java.util.Calendar.getInstance()
         val featurePrefs = getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE)
+        // Open MY DISCIPLINE on an explicit voice request. This launches its normal locked entry screen; it does not bypass its password gate.
+        if (listOf("my discipline खोलो", "my discipline open", "discipline app खोलो", "डिसिप्लिन ऐप खोलो").any { q.contains(it) }) {
+            return openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.ritik.mydiscipline"), "MY DISCIPLINE")
+        }
         // Persistent voice task manager: tasks are stored locally on this device.
         val taskList = featurePrefs.getString("voice_tasks", "").orEmpty()
             .split("\u001E").filter { it.isNotBlank() }.toMutableList()
@@ -762,7 +766,6 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
 }
 
 @Composable
-@Composable
 private fun TasksPage(
     tasks: List<String>,
     onAdd: (String) -> Unit,
@@ -813,6 +816,7 @@ private fun TasksPage(
     }
 }
 
+@Composable
 private fun HomePage(
     assistantOn: Boolean,
     listening: Boolean,
