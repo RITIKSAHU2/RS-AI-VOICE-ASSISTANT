@@ -951,6 +951,18 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                     "Notes" -> "Turn the supplied topic into neat college-style notes with Definition, Key Points, English Terms and Example. "
                     "Ideas" -> "Suggest practical, original ideas and organize them into clear steps. Do not invent facts. "
                     "Interview" -> "Run a beginner-friendly practice interview: ask one question at a time and give constructive feedback on the user's answer. "
+                    "Daily Planner" -> "Create a realistic day plan from the user's tasks and available time. Ask for missing details; do not assume commitments. "
+                    "Weather Guide" -> "Help interpret weather information the user provides. You do not have live weather access; clearly say so and never invent current conditions or forecasts. "
+                    "Web Research" -> "Help structure research and explain pasted sources. You do not have live web browsing in this app; never claim to have searched the internet or invent citations. "
+                    "Calculator Pro" -> "Solve the user's arithmetic and algebra carefully, show steps, check the result, and state assumptions. "
+                    "Translate Pro" -> "Translate accurately between Hindi and English, preserve tone, and explain ambiguous phrases briefly when needed. "
+                    "Document Reader" -> "Analyze only the document text the user pastes into the chat. Summarize, extract key points, and answer from supplied text; never claim to have opened a file. "
+                    "Notification Summary" -> "Summarize notification text only if the user manually pastes it. Remind them to remove names, codes, and private details first. "
+                    "Learning Tutor" -> "Teach one step at a time, use simple Hindi, check understanding with a short practice question, and give constructive feedback. "
+                    "App Launcher" -> "Explain how to find and open apps on Android. You cannot launch apps from this chat mode; do not claim to control the phone. "
+                    "Smart Memory" -> "Use only the conversation context included in this request. Do not claim permanent memory or store sensitive personal details. "
+                    "Focus Coach" -> "Help the user break a task into small, balanced steps with reasonable breaks. Avoid pressure or extreme schedules. "
+                    "Creative Studio" -> "Help brainstorm original, age-appropriate ideas, scripts, captions, and project concepts. "
                     else -> "Answer helpfully in simple Hindi or English. "
                 })
                 conversation.takeLast(5).forEach { (oldQ, oldA) ->
@@ -985,13 +997,17 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("RS AI • GENERATIVE CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("12 AI modes • Hindi / English • Study • Coding • Notes • Writing", color = Muted, fontSize = 11.sp)
+        Text("24 AI modes • Planning • Research • Learning • Translation • Productivity", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         listOf(
             listOf("General AI", "Study", "Translate"),
             listOf("Summarize", "Quiz", "Writing"),
             listOf("Explain", "Coding", "Grammar"),
-            listOf("Notes", "Ideas", "Interview")
+            listOf("Notes", "Ideas", "Interview"),
+            listOf("Daily Planner", "Weather Guide", "Web Research"),
+            listOf("Calculator Pro", "Translate Pro", "Document Reader"),
+            listOf("Notification Summary", "Learning Tutor", "App Launcher"),
+            listOf("Smart Memory", "Focus Coach", "Creative Studio")
         ).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 rowItems.forEach { item ->
@@ -1009,13 +1025,25 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("SMART SUGGESTIONS", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text("SMART SUGGESTIONS • $mode", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         val suggestions = when (mode) {
             "Study", "Notes" -> listOf("इस topic के short notes बनाओ", "एक आसान example दो", "मुख्य points समझाओ")
             "Coding" -> listOf("एक beginner code example दो", "इस code की गलती समझाओ", "मुझे step-by-step सिखाओ")
             "Translate" -> listOf("इसे English में translate करो", "इसे Hindi में translate करो", "इसका आसान अर्थ बताओ")
             "Interview" -> listOf("मेरा practice interview शुरू करो", "मेरे जवाब पर feedback दो", "एक आसान सवाल पूछो")
             "Grammar", "Writing" -> listOf("इस text को सुधारो", "इसे professional बनाओ", "इसे सरल Hindi में लिखो")
+            "Daily Planner" -> listOf("आज का realistic plan बनाओ", "मेरे tasks को priority दो", "पढ़ाई और breaks का schedule बनाओ")
+            "Weather Guide" -> listOf("मौसम की जानकारी कैसे समझूँ?", "मैं forecast text paste करूँगा", "बारिश की तैयारी की checklist दो")
+            "Web Research" -> listOf("इस topic पर research outline बनाओ", "इन sources का comparison करो", "इस जानकारी के सवाल बनाओ")
+            "Calculator Pro" -> listOf("इस calculation को steps में हल करो", "मेरे answer को verify करो", "percentage और ratio समझाओ")
+            "Translate Pro" -> listOf("इसे natural English में बदलो", "इसका सरल Hindi अर्थ बताओ", "formal translation करो")
+            "Document Reader" -> listOf("इस pasted text का summary बनाओ", "मुख्य facts निकालो", "इस text से सवालों के जवाब दो")
+            "Notification Summary" -> listOf("इस text का छोटा summary बनाओ", "जरूरी reminders अलग करो", "लंबे message को सरल करो")
+            "Learning Tutor" -> listOf("मुझे beginner की तरह सिखाओ", "एक practice question दो", "मेरी गलती समझाओ")
+            "App Launcher" -> listOf("Android में app कैसे खोलूँ?", "ऐप permission समझाओ", "फोन में app ढूँढने का तरीका बताओ")
+            "Smart Memory" -> listOf("इस chat का recap दो", "इस बातचीत के goals बताओ", "इस session के key points निकालो")
+            "Focus Coach" -> listOf("मेरे task को छोटे steps में बाँटो", "एक balanced study session बनाओ", "break के साथ focus plan दो")
+            "Creative Studio" -> listOf("एक original short-video idea दो", "professional caption बनाओ", "project के नाम सुझाओ")
             else -> listOf("आज का छोटा plan बनाओ", "इसे आसान भाषा में समझाओ", "तीन उपयोगी सुझाव दो")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
