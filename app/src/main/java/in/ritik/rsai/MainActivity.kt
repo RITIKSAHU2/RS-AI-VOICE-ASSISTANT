@@ -944,6 +944,12 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
                     "Summarize" -> "Summarize the supplied text in simple Hindi with key points. "
                     "Quiz" -> "Create five practice questions on this topic and provide answers after them. "
                     "Writing" -> "Create a clear, polite useful draft without inventing facts. "
+                    "Explain" -> "Explain the topic step by step in simple Hindi, define difficult terms and give one everyday example. "
+                    "Coding" -> "Help with beginner-friendly programming. Explain the logic, provide a small correct example, and point out common errors. "
+                    "Grammar" -> "Correct grammar and spelling in the supplied text, then briefly explain the important corrections in Hindi. "
+                    "Notes" -> "Turn the supplied topic into neat college-style notes with Definition, Key Points, English Terms and Example. "
+                    "Ideas" -> "Suggest practical, original ideas and organize them into clear steps. Do not invent facts. "
+                    "Interview" -> "Run a beginner-friendly practice interview: ask one question at a time and give constructive feedback on the user's answer. "
                     else -> "Answer helpfully in simple Hindi or English. "
                 })
                 conversation.takeLast(5).forEach { (oldQ, oldA) ->
@@ -978,19 +984,26 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("RS AI • GENERATIVE CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Hindi / English • Study • Translation • Quiz • Writing", color = Muted, fontSize = 11.sp)
+        Text("12 AI modes • Hindi / English • Study • Coding • Notes • Writing", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("General AI", "Study", "Translate").forEach { item ->
-                Button(onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                    Text(item, fontSize = 10.sp, maxLines = 1)
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("Summarize", "Quiz", "Writing").forEach { item ->
-                Button(onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                    Text(item, fontSize = 10.sp, maxLines = 1)
+        listOf(
+            listOf("General AI", "Study", "Translate"),
+            listOf("Summarize", "Quiz", "Writing"),
+            listOf("Explain", "Coding", "Grammar"),
+            listOf("Notes", "Ideas", "Interview")
+        ).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                rowItems.forEach { item ->
+                    Button(
+                        onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 7.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (mode == item) Color(0xFF2766C8) else Color(0xFF24314D)
+                        )
+                    ) {
+                        Text(item, fontSize = 9.sp, maxLines = 1)
+                    }
                 }
             }
         }
