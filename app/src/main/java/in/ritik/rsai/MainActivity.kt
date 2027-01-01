@@ -534,7 +534,7 @@ class MainActivity : ComponentActivity() {
             .getString("discipline_pair_code", "").orEmpty().trim()
         if (pairCode.isBlank()) return "पहले MY DISCIPLINE में Settings खोलकर RS AI Pairing Code बनाएँ, फिर उसे RS AI Settings में सेव करें।"
         val command = Intent().setClassName("com.ritik.mydiscipline", "com.ritik.mydiscipline.MainActivity").apply {
-            action = "com.ritik.mydiscipline.RSAI_CONTROL"
+            this.action = "com.ritik.mydiscipline.RSAI_CONTROL"
             putExtra("rsai_pair_code", pairCode)
             putExtra("rsai_action", action)
             putExtra("rsai_value", value)
