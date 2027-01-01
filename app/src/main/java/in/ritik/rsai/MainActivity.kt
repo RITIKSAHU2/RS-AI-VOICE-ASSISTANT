@@ -2,6 +2,7 @@ package `in`.ritik.rsai
 
 import android.content.Intent
 import android.os.Bundle
+import android.Manifest
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -318,6 +319,16 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     val appPrefs = remember { context.getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE) }
     var assistantOn by remember { mutableStateOf(appPrefs.getBoolean("assistant_on", true)) }
     var wakeWordOn by remember { mutableStateOf(appPrefs.getBoolean("wake_word_on", false)) }
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && assistantOn) {
+            context.startForegroundService(Intent(context, WakeWordService::class.java))
+            wakeWordOn = true
+            appPrefs.edit().putBoolean("wake_word_on", true).apply()
+        } else {
+            wakeWordOn = false
+            appPrefs.edit().putBoolean("wake_word_on", false).apply()
+        }
+    }
     var recognizedText by remember { mutableStateOf("नमस्ते! मैं RS AI हूँ।") }
     var listening by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf("Home") }
@@ -376,7 +387,19 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         assistantOn = assistantOn,
                         onAssistantChange = { assistantOn = it; appPrefs.edit().putBoolean("assistant_on", it).apply(); if (!it) listening = false },
                         wakeWordOn = wakeWordOn,
-                        onWakeWordChange = { wakeWordOn = it; appPrefs.edit().putBoolean("wake_word_on", it).apply() },
+                        onWakeWordChange = { enabled ->
+                            if (!enabled) {
+                                context.stopService(Intent(context, WakeWordService::class.java))
+                                wakeWordOn = false
+                                appPrefs.edit().putBoolean("wake_word_on", false).apply()
+                            } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                context.startForegroundService(Intent(context, WakeWordService::class.java))
+                                wakeWordOn = true
+                                appPrefs.edit().putBoolean("wake_word_on", true).apply()
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
                         speechRate = speechRate,
                         onRateChange = { speechRate = it; appPrefs.edit().putFloat("speech_rate", it).apply(); onSpeechRateChange(it) },
                         speechPitch = speechPitch,
@@ -535,7 +558,7 @@ private fun SettingsPage(
         Text("Assistant और voice preferences", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
         SettingRow("Assistant", "मुख्य असिस्टेंट चालू / बंद", assistantOn, onAssistantChange)
-        SettingRow("Hey RS", "Wake-word engine अभी उपलब्ध नहीं है", wakeWordOn, onWakeWordChange)
+        SettingRow("Hey RS", "माइक अनुमति के साथ notification में background wake word सुनना", wakeWordOn, onWakeWordChange)
         Spacer(Modifier.height(16.dp))
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -595,7 +618,7 @@ private fun SettingsPage(
                 }
             )
         }
-        InfoCard("Microphone privacy", "माइक केवल TAP TO TALK दबाने पर speech recognition के लिए उपयोग होता है। Background listening अभी चालू नहीं है।")
+        InfoCard("Microphone privacy", "Hey RS चालू करने पर माइक्रोफोन foreground notification के साथ लगातार सुनता है। इसे बंद करने के लिए Hey RS switch OFF करें। Wake word मिलने पर ऐप खुलेगा; फिर TAP TO TALK दबाकर सवाल बोलें।")
     }
 }
 
