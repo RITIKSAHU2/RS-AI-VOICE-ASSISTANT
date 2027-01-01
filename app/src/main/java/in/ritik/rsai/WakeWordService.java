@@ -10,8 +10,13 @@ public class WakeWordService extends Service implements RecognitionListener {
     private SpeechRecognizer recognizer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean running = false;
+    private boolean paused = false;
     private long lastTrigger = 0L;
     private static final String CHANNEL = "rs_ai_wake_word";
+    private static final int NOTIFICATION_ID = 7401;
+    private static final String ACTION_PAUSE = "in.ritik.rsai.action.PAUSE_WAKE_WORD";
+    private static final String ACTION_RESUME = "in.ritik.rsai.action.RESUME_WAKE_WORD";
+    private static final String ACTION_STOP = "in.ritik.rsai.action.STOP_WAKE_WORD";
     private final Runnable restartTask = this::startRecognition;
 
     @Override public void onCreate() {
@@ -21,34 +26,82 @@ public class WakeWordService extends Service implements RecognitionListener {
             manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, "RS AI Wake Word", NotificationManager.IMPORTANCE_LOW));
         }
+        startForeground(NOTIFICATION_ID, buildNotification());
+    }
+
+    private PendingIntent serviceAction(String action, int requestCode) {
+        Intent intent = new Intent(this, WakeWordService.class).setAction(action);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getService(this, requestCode, intent, flags);
+    }
+
+    private Notification buildNotification() {
+        boolean isPaused = paused;
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        Notification notification = builder
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("RS AI • Hey RS चालू है")
-            .setContentText("Hey RS सुन रहा है। बंद करने के लिए RS AI की Settings में जाएँ।")
-            .setOngoing(true).build();
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(7401, notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        } else {
-            startForeground(7401, notification);
-        }
+        builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(isPaused ? "RS AI • Wake Word रुका हुआ है" : "RS AI • Hey RS चालू है")
+            .setContentText(isPaused
+                ? "माइक्रोफोन सुनना रुका है। Resume दबाकर फिर चालू करें।"
+                : "Hey RS सुन रहा है। Pause या Stop चुनें।")
+            .setOngoing(true)
+            .addAction(new Notification.Action.Builder(
+                null, isPaused ? "RESUME" : "PAUSE",
+                serviceAction(isPaused ? ACTION_RESUME : ACTION_PAUSE, 7402)).build())
+            .addAction(new Notification.Action.Builder(
+                null, "STOP",
+                serviceAction(ACTION_STOP, 7403)).build());
+        return builder.build();
+    }
+
+    private void refreshNotification() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.notify(NOTIFICATION_ID, buildNotification());
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        if (ACTION_PAUSE.equals(action)) {
+            paused = true;
+            handler.removeCallbacks(restartTask);
+            if (recognizer != null) {
+                try { recognizer.cancel(); } catch (Exception ignored) {}
+            }
+            refreshNotification();
+            return START_STICKY;
+        }
+        if (ACTION_RESUME.equals(action)) {
+            paused = false;
+            refreshNotification();
+            startRecognition();
+            return START_STICKY;
+        }
+        if (ACTION_STOP.equals(action)) {
+            running = false;
+            paused = false;
+            handler.removeCallbacksAndMessages(null);
+            getSharedPreferences("rs_ai_app_settings", MODE_PRIVATE)
+                .edit().putBoolean("wake_word_on", false).apply();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            getSharedPreferences("rs_ai_app_settings", MODE_PRIVATE)
+                .edit().putBoolean("wake_word_on", false).apply();
             stopSelf();
             return START_NOT_STICKY;
         }
         running = true;
+        paused = false;
         handler.removeCallbacks(restartTask);
+        refreshNotification();
         startRecognition();
         return START_STICKY;
     }
 
     private void startRecognition() {
-        if (!running) return;
+        if (!running || paused) return;
         try {
             if (recognizer == null) {
                 recognizer = SpeechRecognizer.createSpeechRecognizer(this);
@@ -66,7 +119,7 @@ public class WakeWordService extends Service implements RecognitionListener {
     }
 
     private void scheduleRestart() {
-        if (running) {
+        if (running && !paused) {
             handler.removeCallbacks(restartTask);
             handler.postDelayed(restartTask, 1200);
         }
@@ -108,11 +161,7 @@ public class WakeWordService extends Service implements RecognitionListener {
         scheduleRestart();
     }
 
-    @Override public void onError(int error) {
-        // NO_MATCH and speech timeout are normal while waiting for the wake phrase.
-        scheduleRestart();
-    }
-
+    @Override public void onError(int error) { scheduleRestart(); }
     @Override public void onReadyForSpeech(Bundle p) {}
     @Override public void onBeginningOfSpeech() {}
     @Override public void onRmsChanged(float r) {}
