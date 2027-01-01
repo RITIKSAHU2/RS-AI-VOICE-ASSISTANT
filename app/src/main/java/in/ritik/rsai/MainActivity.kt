@@ -807,7 +807,6 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
             } catch (_: Exception) {
                 wakeWordOn = false
                 appPrefs.edit().putBoolean("wake_word_on", false).apply()
-                recognizedText = "Hey RS सेवा शुरू नहीं हो सकी। फोन की माइक्रोफोन अनुमति और बैटरी सेटिंग जाँचें।"
             }
         } else {
             wakeWordOn = false
