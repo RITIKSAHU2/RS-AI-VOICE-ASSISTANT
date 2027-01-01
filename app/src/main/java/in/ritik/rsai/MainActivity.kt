@@ -610,7 +610,7 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     val taskPrefs = remember { context.getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE) }
     val tasks = remember {
         mutableStateListOf<String>().apply {
-            addAll(taskPrefs.getString("voice_tasks", "").orEmpty().split("\\u001E").filter { it.isNotBlank() })
+            addAll(taskPrefs.getString("voice_tasks", "").orEmpty().split("\u001E").filter { it.isNotBlank() })
         }
     }
 
