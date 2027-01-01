@@ -235,8 +235,31 @@ class MainActivity : ComponentActivity() {
             featurePrefs.edit().remove("voice_tasks").apply()
             return "सभी pending टास्क हटा दिए गए।"
         }
+        val completedTaskList = featurePrefs.getString("completed_tasks", "").orEmpty()
+            .split("\u001E").filter { it.isNotBlank() }.toMutableList()
+        if (q.contains("बाकी टास्क कितने") || q.contains("pending task count") || q.contains("count pending tasks")) {
+            return "आपके \${taskList.size} pending टास्क हैं।"
+        }
+        if (q.contains("पूरे हुए टास्क दिखाओ") || q.contains("completed tasks दिखाओ") || q.contains("show completed tasks")) {
+            return if (completedTaskList.isEmpty()) "अभी कोई टास्क पूरा मार्क नहीं किया गया है।"
+            else "पूरे हुए टास्क: " + completedTaskList.takeLast(20).mapIndexed { i, item -> "\${i + 1}. $item" }.joinToString("। ")
+        }
+        if (q.contains("आखिरी टास्क वापस लाओ") || q.contains("undo last completed task")) {
+            val last = completedTaskList.lastOrNull()
+                ?: return "वापस लाने के लिए कोई पूरा हुआ टास्क नहीं है।"
+            completedTaskList.removeAt(completedTaskList.lastIndex)
+            taskList.add(last)
+            featurePrefs.edit()
+                .putString("voice_tasks", taskList.takeLast(100).joinToString("\u001E"))
+                .putString("completed_tasks", completedTaskList.joinToString("\u001E")).apply()
+            return "आखिरी पूरा हुआ टास्क pending सूची में वापस आ गया: $last"
+        }
+        if (q.contains("पूरे हुए टास्क साफ करो") || q.contains("clear completed tasks")) {
+            featurePrefs.edit().remove("completed_tasks").apply()
+            return "पूरे हुए टास्क की सूची साफ कर दी गई।"
+        }
         if (q.contains("कमांड मदद") || q.contains("voice help") || q.contains("क्या कर सकते हो")) {
-            return "मैं ये काम कर सकता हूँ: टास्क जोड़ो, मेरे टास्क दिखाओ, टास्क पूरा करो 1, MY DISCIPLINE में टास्क जोड़ो Maths, डिसिप्लिन टास्क पूरा करो 1, डिसिप्लिन टास्क हटाओ 1, डिसिप्लिन के सभी अलार्म चालू करो या बंद करो, नोट लिखो, टाइमर लगाओ, समय और बैटरी बताओ।"
+            return "मैं ये काम कर सकता हूँ: टास्क जोड़ो, मेरे टास्क दिखाओ, टास्क पूरा करो 1, pending टास्क गिनो, पूरे हुए टास्क दिखाओ, आखिरी टास्क वापस लाओ, पूरे हुए टास्क साफ करो, नोट लिखो, नोट पढ़ो 2, नोट हटाओ 2, नोट खोजो, voice history साफ करो, गणना करो, टाइमर और अलार्म लगाओ, समय और बैटरी बताओ, MY DISCIPLINE के टास्क और अलार्म नियंत्रित करो।"
         }
         val savedCommands = featurePrefs.getString("custom_commands", "").orEmpty()
             .split("\u001E").filter { it.contains("\u001F") }
@@ -288,6 +311,24 @@ class MainActivity : ComponentActivity() {
             val matches = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E")
                 .filter { it.contains(term, true) }.takeLast(5)
             return if (matches.isEmpty()) "इस शब्द से मिलता कोई नोट नहीं मिला।" else "मिले हुए नोट: " + matches.joinToString("। ")
+        }
+        if (q.startsWith("नोट पढ़ो ") || q.startsWith("read note ")) {
+            val number = Regex("[0-9]+").find(q)?.value?.toIntOrNull()
+            val notes = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }
+            if (number == null || number !in 1..notes.size) return "सही नोट नंबर बोलें। पहले मेरे नोट पढ़ो कहें।"
+            return "नोट नंबर $number: \${notes[number - 1]}"
+        }
+        if (q.startsWith("नोट हटाओ ") || q.startsWith("delete note ")) {
+            val number = Regex("[0-9]+").find(q)?.value?.toIntOrNull()
+            val notes = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }.toMutableList()
+            if (number == null || number !in 1..notes.size) return "हटाने के लिए सही नोट नंबर बोलें।"
+            val removed = notes.removeAt(number - 1)
+            featurePrefs.edit().putString("voice_notes", notes.joinToString("\u001E")).apply()
+            return "नोट हटा दिया: $removed"
+        }
+        if (q.contains("voice history साफ करो") || q.contains("clear voice history") || q.contains("आवाज़ की हिस्ट्री हटाओ")) {
+            getSharedPreferences("rs_ai_voice_history", Context.MODE_PRIVATE).edit().clear().apply()
+            return "Voice history साफ कर दी गई।"
         }
         if (q.contains("आखिरी नोट हटाओ") || q.contains("delete last note")) {
             val notes = featurePrefs.getString("voice_notes", "").orEmpty().split("\u001E").filter { it.isNotBlank() }
