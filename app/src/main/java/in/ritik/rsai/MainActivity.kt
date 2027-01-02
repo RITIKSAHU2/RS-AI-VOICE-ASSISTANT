@@ -273,50 +273,23 @@ class MainActivity : ComponentActivity() {
             return sendDisciplineCommand("add_task", task)
         }
         if (q.startsWith("टास्क पूरा करो ") || q.startsWith("complete task ")) {
-            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull()
-            if (number == null || number !in 1..taskList.size) return "सही टास्क नंबर बोलें। पहले मेरे टास्क दिखाओ कहें।"
-            val completed = taskList.removeAt(number - 1)
-            featurePrefs.edit().putString("voice_tasks", taskList.joinToString("\u001E"))
-                .putString("completed_tasks", (featurePrefs.getString("completed_tasks", "").orEmpty() + "\u001E" + completed).takeLast(6000)).apply()
-            return "टास्क पूरा मार्क कर दिया: $completed"
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull() ?: 0
+            return sendDisciplineCommand("complete_task", index = number)
         }
         if (q.startsWith("टास्क हटाओ ") || q.startsWith("delete task ")) {
-            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull()
-            if (number == null || number !in 1..taskList.size) return "हटाने के लिए सही टास्क नंबर बोलें।"
-            val removed = taskList.removeAt(number - 1)
-            featurePrefs.edit().putString("voice_tasks", taskList.joinToString("\u001E")).apply()
-            return "टास्क हटा दिया: $removed"
+            val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull() ?: 0
+            return sendDisciplineCommand("delete_task", index = number)
         }
-        if (q.contains("सभी टास्क हटाओ") || q.contains("clear all tasks")) {
-            featurePrefs.edit().remove("voice_tasks").apply()
-            return "सभी pending टास्क हटा दिए गए।"
+        if (q.contains("मेरे टास्क दिखाओ") || q.contains("टास्क लिस्ट") || q.contains("list tasks") ||
+            q.contains("show my tasks") || q.contains("बाकी टास्क कितने") || q.contains("pending task count") ||
+            q.contains("count pending tasks") || q.contains("पूरे हुए टास्क दिखाओ") || q.contains("show completed tasks")) {
+            return openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.ritik.mydiscipline"), "MY DISCIPLINE")
         }
-        val completedTaskList = featurePrefs.getString("completed_tasks", "").orEmpty()
-            .split("\u001E").filter { it.isNotBlank() }.toMutableList()
-        if (q.contains("बाकी टास्क कितने") || q.contains("pending task count") || q.contains("count pending tasks")) {
-            return "आपके ${taskList.size} pending टास्क हैं।"
+        if (q.contains("सभी टास्क हटाओ") || q.contains("clear all tasks") ||
+            q.contains("आखिरी टास्क वापस लाओ") || q.contains("undo last completed task") ||
+            q.contains("पूरे हुए टास्क साफ करो") || q.contains("clear completed tasks")) {
+            return "यह टास्क प्रबंधन MY DISCIPLINE ऐप में करें।"
         }
-        if (q.contains("पूरे हुए टास्क दिखाओ") || q.contains("completed tasks दिखाओ") || q.contains("show completed tasks")) {
-            return if (completedTaskList.isEmpty()) "अभी कोई टास्क पूरा मार्क नहीं किया गया है।"
-            else "पूरे हुए टास्क: " + completedTaskList.takeLast(20).mapIndexed { i, item -> "${i + 1}. $item" }.joinToString("। ")
-        }
-        if (q.contains("आखिरी टास्क वापस लाओ") || q.contains("undo last completed task")) {
-            val last = completedTaskList.lastOrNull()
-                ?: return "वापस लाने के लिए कोई पूरा हुआ टास्क नहीं है।"
-            completedTaskList.removeAt(completedTaskList.lastIndex)
-            taskList.add(last)
-            featurePrefs.edit()
-                .putString("voice_tasks", taskList.takeLast(100).joinToString("\u001E"))
-                .putString("completed_tasks", completedTaskList.joinToString("\u001E")).apply()
-            return "आखिरी पूरा हुआ टास्क pending सूची में वापस आ गया: $last"
-        }
-        if (q.contains("पूरे हुए टास्क साफ करो") || q.contains("clear completed tasks")) {
-            featurePrefs.edit().remove("completed_tasks").apply()
-            return "पूरे हुए टास्क की सूची साफ कर दी गई।"
-        }
-        // Extended task metadata is stored separately to preserve legacy task data.
-        val taskMeta = try { JSONObject(featurePrefs.getString("task_metadata", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-        fun saveTaskMeta() { featurePrefs.edit().putString("task_metadata", taskMeta.toString()).apply() }
         if (q.startsWith("टास्क priority ") || q.startsWith("task priority ")) {
             val parts = input.trim().split(Regex("\\s+"), limit = 4)
             val n = parts.getOrNull(2)?.toIntOrNull()
