@@ -585,6 +585,65 @@ class MainActivity : ComponentActivity() {
             listOf("कैमरा खोल", "कैमरा", "camera", "take a photo").any { q.contains(it) } -> {
                 openExternal(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), "कैमरा")
             }
+            // App-specific actions: prepare drafts/searches, but leave final sending or posting to the user.
+            q.startsWith("whatsapp पर मैसेज लिखो ") || q.startsWith("whatsapp message ") || q.startsWith("व्हाट्सएप पर मैसेज लिखो ") -> {
+                val message = input.substringAfter("मैसेज लिखो ", "").ifBlank {
+                    input.substringAfter("whatsapp message ", "")
+                }.trim()
+                if (message.isBlank()) "WhatsApp पर क्या मैसेज लिखना है?"
+                else {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, message)
+                        setPackage("com.whatsapp")
+                    }
+                    if (share.resolveActivity(packageManager) == null) "WhatsApp इंस्टॉल नहीं है।"
+                    else openExternal(share, "WhatsApp में मैसेज तैयार करें")
+                }
+            }
+            q.startsWith("gmail में ईमेल लिखो ") || q.startsWith("email लिखो ") -> {
+                val recipient = input.substringAfter("ईमेल लिखो ", "").trim()
+                    .ifBlank { input.substringAfter("email लिखो ", "").trim() }
+                if (recipient.isBlank()) "ईमेल किस पते पर लिखना है?"
+                else {
+                    val address = recipient.substringBefore(" विषय ").trim()
+                    val subject = recipient.substringAfter(" विषय ", "").substringBefore(" संदेश ").trim()
+                    val body = recipient.substringAfter(" संदेश ", "").trim()
+                    val mail = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + android.net.Uri.encode(address))).apply {
+                        if (subject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
+                        if (body.isNotBlank()) putExtra(Intent.EXTRA_TEXT, body)
+                    }
+                    openExternal(mail, "Gmail में ईमेल ड्राफ्ट")
+                }
+            }
+            q.startsWith("chrome में ") || q.startsWith("क्रोम में ") -> {
+                val raw = input.substringAfter("में ").trim()
+                if (raw.isBlank()) "Chrome में कौन-सी वेबसाइट खोलनी है?"
+                else {
+                    val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+                    val chrome = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage("com.android.chrome")
+                    if (chrome.resolveActivity(packageManager) != null) openExternal(chrome, "Chrome में $raw")
+                    else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)), "Browser में $raw")
+                }
+            }
+            q.startsWith("instagram पर खोजो ") || q.startsWith("इंस्टाग्राम पर खोजो ") -> {
+                val term = input.substringAfter("खोजो ").trim()
+                if (term.isBlank()) "Instagram पर क्या खोजना है?"
+                else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.instagram.com/explore/tags/" + android.net.Uri.encode(term.replace(" ", "")) + "/")), "Instagram खोज")
+            }
+            q.startsWith("instagram प्रोफाइल ") || q.startsWith("इंस्टाग्राम प्रोफाइल ") -> {
+                val username = input.substringAfter("प्रोफाइल ").trim().removePrefix("@")
+                if (username.isBlank()) "Instagram username बोलें।"
+                else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.instagram.com/" + android.net.Uri.encode(username) + "/")), "Instagram प्रोफाइल")
+            }
+            q.startsWith("रास्ता बताओ ") || q.startsWith("नेविगेशन शुरू करो ") -> {
+                val destination = input.substringAfter(" ").trim()
+                if (destination.isBlank()) "कहाँ जाना है?"
+                else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + android.net.Uri.encode(destination))), "Maps Navigation")
+            }
+            q.contains("google photos खोलो") || q.contains("गूगल फोटो खोलो") || q == "photos खोलो" -> {
+                launchInstalledAppByVoice("Google Photos")
+            }
             // Natural Hindi shortcuts for searching videos and songs on YouTube.
             q.startsWith("वीडियो लगाओ ") || q.startsWith("वीडियो खोजो ") ||
                 q.startsWith("गाना चलाओ ") || q.startsWith("गाना खोजो ") -> {
