@@ -1406,18 +1406,12 @@ private fun TasksPage(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF254B70))
         ) { Text("＋  टास्क जोड़ें", color = Color.White) }
         Text("बाकी टास्क: ${tasks.size}", color = Cyan, fontWeight = FontWeight.Bold)
-        if (tasks.isEmpty()) {
+        tasks.forEachIndexed { index, task ->
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                Text("अभी कोई टास्क नहीं है। ऊपर से पहला टास्क जोड़ें या बोलें: टास्क जोड़ो Maths revision", color = Muted, modifier = Modifier.padding(16.dp))
-            }
-        } else {
-            tasks.forEachIndexed { index, task ->
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${index + 1}. $task", color = Color.White, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                        TextButton(onClick = { onComplete(index) }) { Text("पूरा", color = Cyan) }
-                        TextButton(onClick = { onDelete(index) }) { Text("हटाएँ", color = Color(0xFFFF8585)) }
-                    }
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${index + 1}. $task", color = Color.White, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    TextButton(onClick = { onComplete(index) }) { Text("पूरा", color = Cyan) }
+                    TextButton(onClick = { onDelete(index) }) { Text("हटाएँ", color = Color(0xFFFF8585)) }
                 }
             }
         }
