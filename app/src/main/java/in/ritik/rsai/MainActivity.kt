@@ -213,11 +213,7 @@ class MainActivity : ComponentActivity() {
                     else {
                         saveCredential("pin_hmac", newPin)
                         saveCredential("password_hmac", newPassword)
-                        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-                        val random = java.security.SecureRandom()
-                        val newRecovery = (1..12).map { chars[random.nextInt(chars.length)] }.joinToString("")
-                        saveCredential("recovery_hmac", newRecovery)
-                        securePrefs.edit().putString("pending_recovery_display", newRecovery).apply()
+                        // Keep the original one-time recovery code valid after a recovery reset.
                         true
                     }
                 }
@@ -1598,14 +1594,17 @@ private fun VoiceSecuritySection(
             OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it.take(8) }, label = { Text("Password दोबारा लिखें") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
             if (message.isNotBlank()) Text(message, color = Cyan, fontSize = 11.sp)
             Button(onClick = {
+                val savedRecovery = if (pin.length == 8 && confirmPin == pin && password.length == 8 && confirmPassword == password) {
+                    onSave(oldPin, oldPassword, pin, password)
+                } else null
                 message = when {
                     pin.length != 8 -> "PIN ठीक 8 अंकों का होना चाहिए।"
                     confirmPin != pin -> "दोनों PIN एक जैसे नहीं हैं।"
                     password.length != 8 -> "Password ठीक 8 characters का होना चाहिए।"
                     confirmPassword != password -> "दोनों password एक जैसे नहीं हैं।"
-                    onSave(oldPin, oldPassword, pin, password) == null -> "पुराना PIN या password गलत है।"
+                    savedRecovery == null -> "पुराना PIN या password गलत है।"
                     else -> {
-                        recoveryCode = onSave(oldPin, oldPassword, pin, password).orEmpty()
+                        recoveryCode = savedRecovery
                         oldPin = ""; oldPassword = ""; pin = ""; confirmPin = ""; password = ""; confirmPassword = ""
                         if (recoveryCode.isNotBlank()) "सेटअप पूरा हुआ। नीचे Recovery Code सुरक्षित लिख लें।" else "Voice Security credentials अपडेट हो गए।"
                     }
