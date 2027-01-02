@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
                     else {
                         saveCredential("pin_hmac", newPin)
                         saveCredential("password_hmac", newPassword)
-                        if (configured) "" else {
+                        if (configured && securePrefs.contains("recovery_hmac")) "" else {
                             val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
                             val random = java.security.SecureRandom()
                             val recovery = (1..12).map { chars[random.nextInt(chars.length)] }.joinToString("")
