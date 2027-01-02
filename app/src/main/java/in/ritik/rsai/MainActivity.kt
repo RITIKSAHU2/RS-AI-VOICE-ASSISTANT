@@ -1173,7 +1173,19 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                             Text("RS AI", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
-                    Text("SMART ASSISTANT", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("SMART ASSISTANT", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { currentPage = "Settings" },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF142B4B))
+                        ) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Gold, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("SETTINGS", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(18.dp))
