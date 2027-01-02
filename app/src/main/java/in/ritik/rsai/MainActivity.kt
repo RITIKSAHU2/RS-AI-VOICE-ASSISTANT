@@ -18,6 +18,10 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -158,7 +162,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            RsAiApp(
+            var showStartupSplash by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(2200)
+                showStartupSplash = false
+            }
+            Box(Modifier.fillMaxSize()) {
+                RsAiApp(
                 onProcessCommand = { processOfflineCommand(it) },
                 onAskAi = { endpoint, prompt, callback -> askGenerativeAi(endpoint, prompt) { result -> runOnUiThread { callback(result) } } },
                 onCheckAi = { endpoint, callback -> checkAiServer(endpoint) { result -> runOnUiThread { callback(result) } } },
@@ -183,7 +193,16 @@ class MainActivity : ComponentActivity() {
                     if (configured && (!verifyCredential("pin_hmac", oldPin) || !verifyCredential("password_hmac", oldPassword))) false
                     else { saveCredential("pin_hmac", newPin); saveCredential("password_hmac", newPassword); true }
                 }
-            )
+                )
+                if (showStartupSplash) {
+                    Image(
+                        painter = painterResource(id = R.drawable.splash_screen),
+                        contentDescription = "RS AI Splash Screen",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.FillBounds
+                    )
+                }
+            }
         }
     }
 
