@@ -1,4 +1,4 @@
-package in.ritik.rsai
+package `in`.ritik.rsai
 
 import android.accessibilityservice.AccessibilityService
 import android.os.Bundle
