@@ -662,7 +662,26 @@ class MainActivity : ComponentActivity() {
                     .putExtra(android.provider.CalendarContract.Events.TITLE, reminder)
                     .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, "RS AI Reminder"), "Calendar में reminder का समय चुनें और सेव करें")
             }
-            // App-specific actions: prepare drafts/searches, but leave final sending or posting to the user.
+            // Open a named WhatsApp chat and type the requested draft using the user's explicitly enabled Accessibility Service.
+            Regex("(?i)^(.+?) को (?:whatsapp|व्हाट्सएप) पर मैसेज भेजो कि (.+)$").matchEntire(input.trim())?.let { match ->
+                val contact = match.groupValues[1].trim()
+                val message = match.groupValues[2].trim()
+                if (contact.isBlank() || message.isBlank()) return "नाम और मैसेज दोनों बोलें।"
+                val prefs = getSharedPreferences("rs_ai_whatsapp_draft", Context.MODE_PRIVATE)
+                prefs.edit().putString("contact", contact).putString("message", message).putBoolean("pending", true).putInt("stage", 0).apply()
+                val enabled = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                val serviceEnabled = enabled.contains("$packageName/.WhatsAppDraftAccessibilityService") || enabled.contains("$packageName/in.ritik.rsai.WhatsAppDraftAccessibilityService")
+                if (!serviceEnabled) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    catch (_: Exception) { return "पहले Android Settings में RS AI WhatsApp Draft Service चालू करें।" }
+                    return "RS AI की Accessibility Service चालू करें। फिर वही कमांड दोबारा बोलें।"
+                }
+                val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
+                    ?: return "WhatsApp इंस्टॉल नहीं है।"
+                startActivity(launch)
+                return "$contact की WhatsApp चैट खोलकर मैसेज टाइप करने की कोशिश करूँगा। Send तुम दबाना।"
+            }
+            // Legacy share-style command remains available.
             q.startsWith("whatsapp पर मैसेज लिखो ") || q.startsWith("whatsapp message ") || q.startsWith("व्हाट्सएप पर मैसेज लिखो ") -> {
                 val message = when {
                     q.startsWith("whatsapp पर मैसेज लिखो ") -> input.substringAfter("whatsapp पर मैसेज लिखो ").trim()
