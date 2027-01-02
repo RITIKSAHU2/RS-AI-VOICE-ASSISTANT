@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,6 +85,8 @@ private data class VoiceOption(val name: String, val label: String, val locale: 
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
+    private lateinit var photoSharePicker: ActivityResultLauncher<String>
+    private lateinit var photoDeletePicker: ActivityResultLauncher<String>
     private var speechRate = 1.0f
     private var speechPitch = 1.0f
     private var availableVoices by mutableStateOf<List<VoiceOption>>(emptyList())
@@ -92,6 +95,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        photoSharePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try { startActivity(Intent.createChooser(share, "फोटो किस ऐप या व्यक्ति को भेजनी है?")) }
+                catch (_: Exception) { speak("फोटो शेयर स्क्रीन नहीं खुल पाई।") }
+            }
+        }
+        photoDeletePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                try {
+                    startActivity(Intent(Intent.ACTION_DELETE, uri).apply { type = "image/*" })
+                    speak("Android की पुष्टि स्क्रीन खुलेगी। डिलीट करने से पहले फोटो जाँच लें।")
+                } catch (_: Exception) { speak("इस फोटो के लिए Android डिलीट स्क्रीन नहीं खुल पाई।") }
+            }
+        }
         val savedAudioPrefs = getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE)
         speechRate = savedAudioPrefs.getFloat("speech_rate", 1.0f)
         speechPitch = savedAudioPrefs.getFloat("speech_pitch", 1.0f)
@@ -584,6 +606,61 @@ class MainActivity : ComponentActivity() {
             }
             listOf("कैमरा खोल", "कैमरा", "camera", "take a photo").any { q.contains(it) } -> {
                 openExternal(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), "कैमरा")
+            }
+            // Photo actions use Android's system picker; deletion always goes through Android confirmation.
+            q.contains("फोटो भेजो") || q.contains("photo share") || q.contains("तस्वीर भेजो") -> {
+                photoSharePicker.launch("image/*")
+                "फोटो चुनें। इसके बाद Android शेयर स्क्रीन खुलेगी; भेजने से पहले प्राप्तकर्ता और फोटो जाँच लें।"
+            }
+            q.contains("फोटो हटाओ") || q.contains("photo delete") || q.contains("तस्वीर हटाओ") -> {
+                photoDeletePicker.launch("image/*")
+                "हटाने वाली फोटो चुनें। Android की अगली स्क्रीन पर डिलीट की पुष्टि करनी होगी।"
+            }
+            q.contains("जनवरी की फोटो") || q.contains("1 jan की फोटो") || q.contains("पहली जनवरी की फोटो") ||
+                q.contains("gallery खोलो") || q.contains("गैलरी खोलो") || q.contains("photos दिखाओ") -> {
+                photoSharePicker.launch("image/*")
+                "फोटो पिकर खोल रहा हूँ। तारीख के अनुसार फोटो देखने के लिए पिकर में तारीख या एल्बम से चुनें।"
+            }
+            q.contains("कॉन्टैक्ट चुनो") || q.contains("contact चुनो") || q.contains("किसी का नंबर दिखाओ") -> {
+                openExternal(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), "कॉन्टैक्ट चुनें")
+            }
+            q.startsWith("नंबर मिलाओ ") || q.startsWith("call number ") || q.startsWith("कॉल करो ") -> {
+                val number = input.substringAfter(" ").trim().replace(Regex("[^+0-9]"), "")
+                if (number.isBlank()) "किस नंबर पर कॉल करनी है?"
+                else openExternal(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$number")), "कॉल करने से पहले नंबर जाँचें")
+            }
+            q.contains("कॉन्टैक्ट खोलो") || q.contains("contacts खोलो") || q == "contacts" -> {
+                openExternal(Intent(Intent.ACTION_VIEW, android.provider.ContactsContract.Contacts.CONTENT_URI), "Contacts")
+            }
+            q.contains("फाइल चुनो") || q.contains("फाइल खोलो") || q.contains("choose file") || q.contains("open file") -> {
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                openExternal(pick, "फ़ाइल चुनें")
+            }
+            q.contains("डाउनलोड खोलो") || q.contains("downloads खोलो") || q.contains("download folder") -> {
+                val downloads = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(android.net.Uri.parse("content://com.android.providers.downloads.documents/root/downloads"), "*/*")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                openExternal(downloads, "Downloads")
+            }
+            q.startsWith("कैलेंडर में इवेंट जोड़ो ") || q.startsWith("calendar add event ") -> {
+                val title = if (q.startsWith("कैलेंडर में इवेंट जोड़ो ")) input.substringAfter("कैलेंडर में इवेंट जोड़ो ").trim()
+                    else input.substringAfter("calendar add event ").trim()
+                if (title.isBlank()) "इवेंट का नाम बोलें।"
+                else openExternal(Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI)
+                    .putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                    .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, "RS AI द्वारा बनाया गया इवेंट"), "Calendar में इवेंट जाँचकर सेव करें")
+            }
+            q.startsWith("रिमाइंडर लगाओ ") || q.startsWith("remind me ") -> {
+                val reminder = if (q.startsWith("रिमाइंडर लगाओ ")) input.substringAfter("रिमाइंडर लगाओ ").trim()
+                    else input.substringAfter("remind me ").trim()
+                if (reminder.isBlank()) "किस बात का रिमाइंडर लगाना है?"
+                else openExternal(Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI)
+                    .putExtra(android.provider.CalendarContract.Events.TITLE, reminder)
+                    .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, "RS AI Reminder"), "Calendar में reminder का समय चुनें और सेव करें")
             }
             // App-specific actions: prepare drafts/searches, but leave final sending or posting to the user.
             q.startsWith("whatsapp पर मैसेज लिखो ") || q.startsWith("whatsapp message ") || q.startsWith("व्हाट्सएप पर मैसेज लिखो ") -> {
