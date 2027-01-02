@@ -1064,12 +1064,17 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     val appPrefs = remember { context.getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE) }
     var assistantOn by remember { mutableStateOf(appPrefs.getBoolean("assistant_on", true)) }
     var wakeWordOn by remember { mutableStateOf(appPrefs.getBoolean("wake_word_on", false)) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && assistantOn) {
             try {
                 context.startForegroundService(Intent(context, WakeWordService::class.java))
                 wakeWordOn = true
                 appPrefs.edit().putBoolean("wake_word_on", true).apply()
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             } catch (_: Exception) {
                 wakeWordOn = false
                 appPrefs.edit().putBoolean("wake_word_on", false).apply()
@@ -1218,6 +1223,10 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                                 wakeWordOn = false
                                 appPrefs.edit().putBoolean("wake_word_on", false).apply()
                             } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                                 try {
                                     context.startForegroundService(Intent(context, WakeWordService::class.java))
                                     wakeWordOn = true
