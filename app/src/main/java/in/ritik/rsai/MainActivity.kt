@@ -1570,7 +1570,6 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             add(parts[0] to parts[1])
         }
     } }
-    var mode by remember { mutableStateOf(prefs.getString("chat_mode", "General AI").orEmpty()) }
     var loading by remember { mutableStateOf(false) }
     var autoSpeak by remember { mutableStateOf(prefs.getBoolean("auto_speak", true)) }
 
@@ -1580,9 +1579,34 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
         if (!url.startsWith("https://") || !url.endsWith(".workers.dev")) {
             answer = "पहले सही Cloudflare Worker URL सेव करें।"
         } else if (q.isNotEmpty() && !loading) {
+            val lowerQ = q.lowercase()
+            val activeMode = when {
+                listOf("translate", "अनुवाद", "हिंदी में करो", "अंग्रेज़ी में करो", "english mein", "hindi mein").any { lowerQ.contains(it) } -> "Translate"
+                listOf("summary", "summarize", "सारांश", "संक्षेप", "short mein", "छोटा करके").any { lowerQ.contains(it) } -> "Summarize"
+                listOf("quiz", "प्रश्न पूछो", "test लो", "टेस्ट लो", "practice question").any { lowerQ.contains(it) } -> "Quiz"
+                listOf("code", "coding", "program", "कोड").any { lowerQ.contains(it) } -> "Coding"
+                listOf("grammar", "spelling", "व्याकरण", "वर्तनी").any { lowerQ.contains(it) } -> "Grammar"
+                listOf("interview", "इंटरव्यू", "साक्षात्कार").any { lowerQ.contains(it) } -> "Interview"
+                listOf("मौसम", "weather", "बारिश का forecast").any { lowerQ.contains(it) } -> "Weather Guide"
+                listOf("research", "वेब पर खोज", "इंटरनेट पर खोज", "sources", "स्रोत").any { lowerQ.contains(it) } -> "Web Research"
+                listOf("calculate", "गणना", "जोड़ो", "घटाओ", "गुणा", "भाग", "percentage", "प्रतिशत").any { lowerQ.contains(it) } -> "Calculator Pro"
+                listOf("document", "pdf", "दस्तावेज़", "फाइल का सार").any { lowerQ.contains(it) } -> "Document Reader"
+                listOf("notification", "नोटिफिकेशन").any { lowerQ.contains(it) } -> "Notification Summary"
+                listOf("योजना बनाओ", "दिन का plan", "daily plan", "schedule", "समय सारणी").any { lowerQ.contains(it) } -> "Daily Planner"
+                listOf("याद दिलाओ", "इस chat का recap", "याद रखो", "memory").any { lowerQ.contains(it) } -> "Smart Memory"
+                listOf("focus", "ध्यान लगाना", "छोटे steps", "एकाग्रता").any { lowerQ.contains(it) } -> "Focus Coach"
+                listOf("idea", "आइडिया", "विचार", "creative", "script", "caption").any { lowerQ.contains(it) } -> "Creative Studio"
+                listOf("नोट्स", "notes", "परिभाषा", "definition").any { lowerQ.contains(it) } -> "Notes"
+                listOf("समझाओ", "explain", "मतलब क्या", "क्या होता है").any { lowerQ.contains(it) } -> "Explain"
+                listOf("पढ़ाई", "study", "समझकर सिखाओ", "chapter").any { lowerQ.contains(it) } -> "Study"
+                listOf("लिखो", "draft", "email", "आवेदन", "message तैयार").any { lowerQ.contains(it) } -> "Writing"
+                listOf("app खोलो", "ऐप खोलो", "open app").any { lowerQ.contains(it) } -> "App Launcher"
+                else -> "General AI"
+            }
             val contextPrompt = buildString {
                 append("You are RS AI, a safe educational assistant for a teenager. Never ask for passwords, OTPs or private information. ")
-                append(when (mode) {
+                append("Automatically selected task mode: ").append(activeMode).append(". ")
+                append(when (activeMode) {
                     "Study" -> "Explain simply in Hindi with definition, key points and an example. "
                     "Translate" -> "Translate Hindi to English or English to Hindi. Give only the translation. "
                     "Summarize" -> "Summarize the supplied text in simple Hindi with key points. "
@@ -1640,62 +1664,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("RS AI • GENERATIVE CHAT", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("24 AI modes • Planning • Research • Learning • Translation • Productivity", color = Muted, fontSize = 11.sp)
-        Spacer(Modifier.height(8.dp))
-        listOf(
-            listOf("General AI", "Study", "Translate"),
-            listOf("Summarize", "Quiz", "Writing"),
-            listOf("Explain", "Coding", "Grammar"),
-            listOf("Notes", "Ideas", "Interview"),
-            listOf("Daily Planner", "Weather Guide", "Web Research"),
-            listOf("Calculator Pro", "Translate Pro", "Document Reader"),
-            listOf("Notification Summary", "Learning Tutor", "App Launcher"),
-            listOf("Smart Memory", "Focus Coach", "Creative Studio")
-        ).forEach { rowItems ->
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                rowItems.forEach { item ->
-                    Button(
-                        onClick = { mode = item; prefs.edit().putString("chat_mode", item).apply() },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 7.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (mode == item) Color(0xFF2766C8) else Color(0xFF24314D)
-                        )
-                    ) {
-                        Text(item, fontSize = 9.sp, maxLines = 1)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("SMART SUGGESTIONS • $mode", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        val suggestions = when (mode) {
-            "Study", "Notes" -> listOf("इस topic के short notes बनाओ", "एक आसान example दो", "मुख्य points समझाओ")
-            "Coding" -> listOf("एक beginner code example दो", "इस code की गलती समझाओ", "मुझे step-by-step सिखाओ")
-            "Translate" -> listOf("इसे English में translate करो", "इसे Hindi में translate करो", "इसका आसान अर्थ बताओ")
-            "Interview" -> listOf("मेरा practice interview शुरू करो", "मेरे जवाब पर feedback दो", "एक आसान सवाल पूछो")
-            "Grammar", "Writing" -> listOf("इस text को सुधारो", "इसे professional बनाओ", "इसे सरल Hindi में लिखो")
-            "Daily Planner" -> listOf("आज का realistic plan बनाओ", "मेरे tasks को priority दो", "पढ़ाई और breaks का schedule बनाओ")
-            "Weather Guide" -> listOf("मौसम की जानकारी कैसे समझूँ?", "मैं forecast text paste करूँगा", "बारिश की तैयारी की checklist दो")
-            "Web Research" -> listOf("इस topic पर research outline बनाओ", "इन sources का comparison करो", "इस जानकारी के सवाल बनाओ")
-            "Calculator Pro" -> listOf("इस calculation को steps में हल करो", "मेरे answer को verify करो", "percentage और ratio समझाओ")
-            "Translate Pro" -> listOf("इसे natural English में बदलो", "इसका सरल Hindi अर्थ बताओ", "formal translation करो")
-            "Document Reader" -> listOf("इस pasted text का summary बनाओ", "मुख्य facts निकालो", "इस text से सवालों के जवाब दो")
-            "Notification Summary" -> listOf("इस text का छोटा summary बनाओ", "जरूरी reminders अलग करो", "लंबे message को सरल करो")
-            "Learning Tutor" -> listOf("मुझे beginner की तरह सिखाओ", "एक practice question दो", "मेरी गलती समझाओ")
-            "App Launcher" -> listOf("Android में app कैसे खोलूँ?", "ऐप permission समझाओ", "फोन में app ढूँढने का तरीका बताओ")
-            "Smart Memory" -> listOf("इस chat का recap दो", "इस बातचीत के goals बताओ", "इस session के key points निकालो")
-            "Focus Coach" -> listOf("मेरे task को छोटे steps में बाँटो", "एक balanced study session बनाओ", "break के साथ focus plan दो")
-            "Creative Studio" -> listOf("एक original short-video idea दो", "professional caption बनाओ", "project के नाम सुझाओ")
-            else -> listOf("आज का छोटा plan बनाओ", "इसे आसान भाषा में समझाओ", "तीन उपयोगी सुझाव दो")
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            suggestions.forEach { suggestion ->
-                Button(onClick = { question = suggestion }, modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24314D))) {
-                    Text(suggestion, fontSize = 9.sp, maxLines = 3)
-                }
-            }
-        }
+        Text("बोलकर अपना काम बताइए — RS AI सही तरीका खुद चुनेगा", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         SettingRow("AUTO SPEAK AI REPLIES", "AI का जवाब अपने आप आवाज़ में सुनें", autoSpeak, {
             autoSpeak = it
