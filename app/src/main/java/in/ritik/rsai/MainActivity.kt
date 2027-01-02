@@ -265,20 +265,12 @@ class MainActivity : ComponentActivity() {
         if (listOf("my discipline खोलो", "my discipline open", "discipline app खोलो", "डिसिप्लिन ऐप खोलो").any { q.contains(it) }) {
             return openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.ritik.mydiscipline"), "MY DISCIPLINE")
         }
-        // Persistent voice task manager: tasks are stored locally on this device.
-        val taskList = featurePrefs.getString("voice_tasks", "").orEmpty()
-            .split("\u001E").filter { it.isNotBlank() }.toMutableList()
+        // Generic task creation is delegated to MY DISCIPLINE so tasks are managed there.
         if (q.startsWith("टास्क जोड़ो ") || q.startsWith("add task ")) {
             val task = (if (q.startsWith("टास्क जोड़ो ")) input.removePrefix("टास्क जोड़ो") else input.removePrefix("add task"))
                 .trim().replace("\u001E", " ").replace("\u001F", " ")
             if (task.isBlank()) return "टास्क का नाम भी बोलें। उदाहरण: टास्क जोड़ो Maths revision"
-            taskList.add(task)
-            featurePrefs.edit().putString("voice_tasks", taskList.takeLast(100).joinToString("\u001E")).apply()
-            return "टास्क सेव हो गया। कुल ${taskList.size.coerceAtMost(100)} टास्क सूची में हैं।"
-        }
-        if (q.contains("मेरे टास्क दिखाओ") || q.contains("टास्क लिस्ट") || q.contains("list tasks") || q.contains("show my tasks")) {
-            return if (taskList.isEmpty()) "अभी कोई टास्क सेव नहीं है। नया टास्क जोड़ने के लिए बोलें: टास्क जोड़ो, फिर उसका नाम।"
-            else "आपके टास्क: " + taskList.mapIndexed { i, item -> "${i + 1}. $item" }.joinToString("। ")
+            return sendDisciplineCommand("add_task", task)
         }
         if (q.startsWith("टास्क पूरा करो ") || q.startsWith("complete task ")) {
             val number = Regex("(\\d+)").find(q)?.value?.toIntOrNull()
@@ -1119,13 +1111,6 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
         }
     }
 
-    val taskPrefs = remember { context.getSharedPreferences("rs_ai_voice_features", Context.MODE_PRIVATE) }
-    val tasks = remember {
-        mutableStateListOf<String>().apply {
-            addAll(taskPrefs.getString("voice_tasks", "").orEmpty().split("\u001E").filter { it.isNotBlank() })
-        }
-    }
-
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -1301,21 +1286,6 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                             appPrefs.edit().putString("discipline_pair_code", cleaned).apply()
                         }
                     )
-                    "Tasks" -> TasksPage(tasks = tasks, onAdd = { task ->
-                        tasks.add(task)
-                        while (tasks.size > 100) tasks.removeAt(0)
-                        taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\u001E")).apply()
-                    }, onComplete = { index ->
-                        if (index in tasks.indices) {
-                            tasks.removeAt(index)
-                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\u001E")).apply()
-                        }
-                    }, onDelete = { index ->
-                        if (index in tasks.indices) {
-                            tasks.removeAt(index)
-                            taskPrefs.edit().putString("voice_tasks", tasks.joinToString("\u001E")).apply()
-                        }
-                    })
                     "History" -> HistoryPage(history, onClear = {
                         history.clear()
                         historyPrefs.edit().remove("items").apply()
@@ -1352,9 +1322,6 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                 ) {
                     NavItem("Home", currentPage == "Home", { currentPage = "Home" }) {
                         Icon(Icons.Default.Home, contentDescription = null)
-                    }
-                    NavItem("Tasks", currentPage == "Tasks", { currentPage = "Tasks" }) {
-                        Text("✓", color = if (currentPage == "Tasks") Gold else Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                     NavItem("History", currentPage == "History", { currentPage = "History" }) {
                         Icon(Icons.Default.History, contentDescription = null)
