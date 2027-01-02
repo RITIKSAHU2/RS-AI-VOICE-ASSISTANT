@@ -190,10 +190,36 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 credentialsConfigured = securePrefs.contains("pin_hmac") && securePrefs.contains("password_hmac"),
+                onVerifyVoiceAccess = { pin, password ->
+                    verifyCredential("pin_hmac", pin) && verifyCredential("password_hmac", password)
+                },
                 onSaveCredentials = { oldPin, oldPassword, newPin, newPassword ->
                     val configured = securePrefs.contains("pin_hmac") && securePrefs.contains("password_hmac")
-                    if (configured && (!verifyCredential("pin_hmac", oldPin) || !verifyCredential("password_hmac", oldPassword))) false
-                    else { saveCredential("pin_hmac", newPin); saveCredential("password_hmac", newPassword); true }
+                    if (configured && (!verifyCredential("pin_hmac", oldPin) || !verifyCredential("password_hmac", oldPassword))) null
+                    else {
+                        saveCredential("pin_hmac", newPin)
+                        saveCredential("password_hmac", newPassword)
+                        if (configured) "" else {
+                            val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                            val random = java.security.SecureRandom()
+                            val recovery = (1..12).map { chars[random.nextInt(chars.length)] }.joinToString("")
+                            saveCredential("recovery_hmac", recovery)
+                            recovery
+                        }
+                    }
+                },
+                onRecoverCredentials = { recovery, newPin, newPassword ->
+                    if (!verifyCredential("recovery_hmac", recovery)) false
+                    else {
+                        saveCredential("pin_hmac", newPin)
+                        saveCredential("password_hmac", newPassword)
+                        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                        val random = java.security.SecureRandom()
+                        val newRecovery = (1..12).map { chars[random.nextInt(chars.length)] }.joinToString("")
+                        saveCredential("recovery_hmac", newRecovery)
+                        securePrefs.edit().putString("pending_recovery_display", newRecovery).apply()
+                        true
+                    }
                 }
                 )
                 if (showStartupSplash) {
@@ -990,7 +1016,9 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
     selectedVoiceName: () -> String,
     onSelectVoice: (String) -> Unit,
     credentialsConfigured: Boolean,
-    onSaveCredentials: (String, String, String, String) -> Boolean
+    onVerifyVoiceAccess: (String, String) -> Boolean,
+    onSaveCredentials: (String, String, String, String) -> String?,
+    onRecoverCredentials: (String, String, String) -> Boolean
 ) {
     val context = LocalContext.current
     val appPrefs = remember { context.getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE) }
@@ -1185,7 +1213,9 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                         speechPitch = speechPitch,
                         onPitchChange = { speechPitch = it; appPrefs.edit().putFloat("speech_pitch", it).apply(); onSpeechPitchChange(it) },
                         credentialsConfigured = credentialsConfigured,
+                        onVerifyVoiceAccess = onVerifyVoiceAccess,
                         onSaveCredentials = onSaveCredentials,
+                        onRecoverCredentials = onRecoverCredentials,
                         speechLanguage = speechLanguage,
                         onLanguageChange = { speechLanguage = it; appPrefs.edit().putString("speech_language", it).apply() },
                         onStopSpeaking = onStopSpeaking,
@@ -1356,7 +1386,9 @@ private fun SettingsPage(
     speechPitch: Float,
     onPitchChange: (Float) -> Unit,
     credentialsConfigured: Boolean,
-    onSaveCredentials: (String, String, String, String) -> Boolean,
+    onVerifyVoiceAccess: (String, String) -> Boolean,
+    onSaveCredentials: (String, String, String, String) -> String?,
+    onRecoverCredentials: (String, String, String) -> Boolean,
     speechLanguage: String,
     onLanguageChange: (String) -> Unit,
     onStopSpeaking: () -> Unit,
@@ -1403,9 +1435,9 @@ private fun SettingsPage(
             }
         }
         Spacer(Modifier.height(12.dp))
-        VoiceSelectionSection(voiceOptions, selectedVoiceName, onSelectVoice, onPreviewVoice)
+        VoiceSelectionSection(voiceOptions, selectedVoiceName, onSelectVoice, onPreviewVoice, credentialsConfigured, onVerifyVoiceAccess)
         Spacer(Modifier.height(12.dp))
-        VoiceSecuritySection(credentialsConfigured, onSaveCredentials)
+        VoiceSecuritySection(credentialsConfigured, onSaveCredentials, onRecoverCredentials)
         Spacer(Modifier.height(12.dp))
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(14.dp)) {
@@ -1468,24 +1500,34 @@ private fun VoiceSelectionSection(
     voices: List<VoiceOption>,
     selectedVoiceName: String,
     onSelectVoice: (String) -> Unit,
-    onPreviewVoice: () -> Unit
+    onPreviewVoice: () -> Unit,
+    securityConfigured: Boolean,
+    onVerifyAccess: (String, String) -> Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var unlocked by remember { mutableStateOf(false) }
+    var showLock by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp)) {
-            Text("VOICE SELECTION", color = Gold, fontWeight = FontWeight.Bold)
-            Text("यहाँ केवल फ़ोन में उपलब्ध Hindi/English voices दिखाई देंगी।", color = Muted, fontSize = 11.sp)
-            Spacer(Modifier.height(8.dp))
+            Text("VOICE ADD / CHANGE", color = Gold, fontWeight = FontWeight.Bold)
+            Text("आवाज़ जोड़ने या बदलने से पहले Voice Security पासवर्ड जाँचा जाएगा।", color = Muted, fontSize = 11.sp)
             if (voices.isEmpty()) {
                 Text("Voice list लोड हो रही है या इस फ़ोन में अतिरिक्त voice उपलब्ध नहीं है।", color = Muted, fontSize = 12.sp)
             } else {
                 val current = voices.firstOrNull { it.name == selectedVoiceName } ?: voices.first()
-                Button(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                    Text(current.label, maxLines = 1)
+                Text("अभी चुनी गई आवाज़: ${current.label}", color = Color.White, fontSize = 12.sp)
+                Button(onClick = { if (unlocked) expanded = true else showLock = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("VOICE ADD")
                 }
-                if (expanded) {
+                Button(onClick = { if (unlocked) expanded = true else showLock = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))) {
+                    Text("VOICE CHANGE")
+                }
+                if (expanded && unlocked) {
                     voices.take(12).forEach { voice ->
-                        TextButton(onClick = { onSelectVoice(voice.name); expanded = false }, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { onSelectVoice(voice.name); expanded = false; unlocked = false }, modifier = Modifier.fillMaxWidth()) {
                             Text(voice.label, color = if (voice.name == selectedVoiceName) Cyan else Color.White)
                         }
                     }
@@ -1497,12 +1539,37 @@ private fun VoiceSelectionSection(
             }
         }
     }
+    if (showLock) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showLock = false; pin = ""; password = ""; error = "" },
+            title = { Text("VOICE SECURITY CHECK") },
+            text = {
+                Column {
+                    Text(if (securityConfigured) "Voice Add/Change खोलने के लिए PIN और password डालें।" else "पहले नीचे Voice Security में PIN और password सेट करें।")
+                    if (securityConfigured) {
+                        OutlinedTextField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8) }, label = { Text("8-digit PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                        OutlinedTextField(value = password, onValueChange = { password = it.take(8) }, label = { Text("8-character password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    }
+                    if (error.isNotBlank()) Text(error, color = Color(0xFFFF7777))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (!securityConfigured) error = "पहले Voice Security सेट करें।"
+                    else if (onVerifyAccess(pin, password)) { unlocked = true; expanded = true; showLock = false; pin = ""; password = ""; error = "" }
+                    else error = "PIN या password गलत है।"
+                }) { Text("UNLOCK VOICE") }
+            },
+            dismissButton = { TextButton(onClick = { showLock = false; pin = ""; password = ""; error = "" }) { Text("CANCEL") } }
+        )
+    }
 }
 
 @Composable
 private fun VoiceSecuritySection(
     configured: Boolean,
-    onSave: (String, String, String, String) -> Boolean
+    onSave: (String, String, String, String) -> String?,
+    onRecover: (String, String, String) -> Boolean
 ) {
     var oldPin by remember { mutableStateOf("") }
     var oldPassword by remember { mutableStateOf("") }
@@ -1511,6 +1578,12 @@ private fun VoiceSecuritySection(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var recoveryCode by remember { mutableStateOf("") }
+    var showRecovery by remember { mutableStateOf(false) }
+    var recoveryInput by remember { mutableStateOf("") }
+    var recoveryPin by remember { mutableStateOf("") }
+    var recoveryPassword by remember { mutableStateOf("") }
+    var recoveryMessage by remember { mutableStateOf("") }
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp)) {
             Text("VOICE SECURITY", color = Gold, fontWeight = FontWeight.Bold)
@@ -1530,14 +1603,40 @@ private fun VoiceSecuritySection(
                     confirmPin != pin -> "दोनों PIN एक जैसे नहीं हैं।"
                     password.length != 8 -> "Password ठीक 8 characters का होना चाहिए।"
                     confirmPassword != password -> "दोनों password एक जैसे नहीं हैं।"
-                    !onSave(oldPin, oldPassword, pin, password) -> "पुराना PIN या password गलत है।"
+                    onSave(oldPin, oldPassword, pin, password) == null -> "पुराना PIN या password गलत है।"
                     else -> {
+                        recoveryCode = onSave(oldPin, oldPassword, pin, password).orEmpty()
                         oldPin = ""; oldPassword = ""; pin = ""; confirmPin = ""; password = ""; confirmPassword = ""
-                        "Voice Security credentials सुरक्षित रूप से सेव हो गए।"
+                        if (recoveryCode.isNotBlank()) "सेटअप पूरा हुआ। नीचे Recovery Code सुरक्षित लिख लें।" else "Voice Security credentials अपडेट हो गए।"
                     }
                 }
             }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8))) {
                 Text(if (configured) "UPDATE SECURITY" else "SET VOICE SECURITY")
+            }
+            if (recoveryCode.isNotBlank()) {
+                Text("आपका Recovery Code (इसे सुरक्षित जगह लिख लें):", color = Gold, fontWeight = FontWeight.Bold)
+                Text(recoveryCode, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("यह कोड दोबारा नहीं दिखेगा। खोने पर Voice Security रिकवर नहीं हो पाएगी।", color = Muted, fontSize = 10.sp)
+                TextButton(onClick = { recoveryCode = "" }) { Text("मैंने कोड सुरक्षित रख लिया") }
+            }
+            TextButton(onClick = { showRecovery = !showRecovery; recoveryMessage = "" }) {
+                Text(if (showRecovery) "RECOVERY बंद करें" else "पासवर्ड भूल गए? Recovery विकल्प")
+            }
+            if (showRecovery) {
+                Text("Recovery Code से नया PIN और password सेट करें।", color = Muted, fontSize = 11.sp)
+                OutlinedTextField(value = recoveryInput, onValueChange = { recoveryInput = it.uppercase(Locale.ROOT).filter(Char::isLetterOrDigit).take(12) }, label = { Text("12-character Recovery Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = recoveryPin, onValueChange = { recoveryPin = it.filter(Char::isDigit).take(8) }, label = { Text("नया 8-digit PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = recoveryPassword, onValueChange = { recoveryPassword = it.take(8) }, label = { Text("नया 8-character password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                if (recoveryMessage.isNotBlank()) Text(recoveryMessage, color = Cyan, fontSize = 11.sp)
+                Button(onClick = {
+                    recoveryMessage = when {
+                        recoveryInput.length != 12 -> "पूरा 12-character Recovery Code डालें।"
+                        recoveryPin.length != 8 -> "नया PIN ठीक 8 अंकों का होना चाहिए।"
+                        recoveryPassword.length != 8 -> "नया password ठीक 8 characters का होना चाहिए।"
+                        !onRecover(recoveryInput, recoveryPin, recoveryPassword) -> "Recovery Code गलत है।"
+                        else -> { recoveryInput = ""; recoveryPin = ""; recoveryPassword = ""; "नए credentials सेट हो गए। नया Recovery Code ऐप के सुरक्षित storage में रखा गया है; इसे बदलने के लिए Voice Security update करें।" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("RECOVER SECURITY") }
             }
             Text("Credentials Android Keystore key से सुरक्षित HMAC रूप में रखे जाते हैं; plain text में सेव नहीं होते।", color = Muted, fontSize = 10.sp)
         }
