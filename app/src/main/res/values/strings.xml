@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="whatsapp_draft_accessibility_description">RS AI uses screen content only to open the WhatsApp contact you name and type your requested draft. It never presses Send.</string>
+</resources>
