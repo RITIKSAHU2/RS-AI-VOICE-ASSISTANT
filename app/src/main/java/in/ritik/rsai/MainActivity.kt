@@ -1703,7 +1703,7 @@ private fun AiChatPage(onSpeak: (String) -> Unit, onAskAi: (String, String, (Str
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37547D))
         ) { Text("SAVE AI SERVER URL") }
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = question, onValueChange = { question = it.take(2000) }, label = { Text("$mode में सवाल या text लिखें") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
+        OutlinedTextField(value = question, onValueChange = { question = it.take(2000) }, label = { Text("सवाल या text लिखें") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
