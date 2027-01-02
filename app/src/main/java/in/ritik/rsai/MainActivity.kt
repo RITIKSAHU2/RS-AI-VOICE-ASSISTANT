@@ -81,11 +81,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
-private val Night = Color(0xFF080D1C)
-private val Gold = Color(0xFFFFD477)
-private val Cyan = Color(0xFF55DDF5)
-private val Muted = Color(0xFF9BA9C5)
-private val Panel = Color(0xFF18233D)
+private val Night = Color(0xFF050914)
+private val Gold = Color(0xFFFFC94A)
+private val Cyan = Color(0xFF20C8FF)
+private val Muted = Color(0xFF9EACC4)
+private val Panel = Color(0xFF101B31)
 
 private data class VoiceOption(val name: String, val label: String, val locale: String)
 
@@ -1308,44 +1308,40 @@ private fun HomePage(
     wakeWordOn: Boolean,
     onWakeWordChange: (Boolean) -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 42.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(190.dp).background(
-                Brush.radialGradient(
-                    if (wakeWordOn) listOf(Color(0xFFB9F8FF), Color(0xFF4A8DFF), Color(0xFF7139C9), Color.Transparent)
-                    else listOf(Color(0xFF596273), Color(0xFF30394B), Color(0xFF18233D), Color.Transparent)
-                ),
-                CircleShape
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Default.Mic,
-                contentDescription = "RS AI",
-                tint = if (wakeWordOn) Color.White else Muted,
-                modifier = Modifier.size(64.dp)
-            )
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("RS AI", color = Gold, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (wakeWordOn) "RS चालू है • Hey RS सुन रहा है" else "RS बंद है",
-            color = if (wakeWordOn) Cyan else Muted,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+    Column(horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 16.dp)) {
+        Text("YOUR SMART VOICE ASSISTANT", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(22.dp))
-        SettingRow(
-            title = "RS ON / OFF",
-            subtitle = "Hey RS voice assistant चालू या बंद करें",
-            checked = wakeWordOn,
-            onChecked = onWakeWordChange
-        )
+        Box(Modifier.size(184.dp).background(
+            Brush.radialGradient(if (wakeWordOn) listOf(Color(0xFF155A91), Color(0xFF10264D), Color(0xFF091326), Color.Transparent)
+                else listOf(Color(0xFF34445F), Color(0xFF17243A), Color(0xFF091326), Color.Transparent)), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.size(136.dp).background(Color(0xFF0A1428), CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(116.dp).background(Brush.linearGradient(listOf(Color(0xFF143D68), Color(0xFF071326))), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Mic, contentDescription = "RS AI microphone", tint = if (wakeWordOn) Cyan else Muted, modifier = Modifier.size(58.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("RS AI", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+        Text("Speak  •  Ask  •  Get Help", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(22.dp))
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B32)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (wakeWordOn) Color(0xFF08C98B) else Color(0xFF24456E))) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("RS ON / OFF", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(if (wakeWordOn) "VOICE ASSISTANT ACTIVE" else "VOICE ASSISTANT PAUSED",
+                    color = if (wakeWordOn) Color(0xFF21D99A) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                SettingRow("Hey RS", "आवाज़ से असिस्टेंट चालू करें", wakeWordOn, onWakeWordChange)
+                Text(if (wakeWordOn) "● Hey RS सुनने की सेवा चालू है" else "○ Hey RS सेवा बंद है",
+                    color = if (wakeWordOn) Color(0xFF21D99A) else Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("RITIK APP STUDIO", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Text("Make Life Smarter", color = Muted, fontSize = 10.sp)
     }
 }
 
@@ -1763,14 +1759,12 @@ private fun HistoryPage(history: List<String>, onClear: () -> Unit) {
 
 @Composable
 private fun InfoCard(title: String, description: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)
-    ) {
-        Column(Modifier.padding(15.dp)) {
-            Text(title, color = Gold, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(5.dp))
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101D33)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF263E63))) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(Modifier.height(6.dp))
             Text(description, color = Muted, fontSize = 12.sp)
         }
     }
@@ -1778,30 +1772,29 @@ private fun InfoCard(title: String, description: String) {
 
 @Composable
 private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    Button(
-        onClick = onClick,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) Color(0xFF254F91) else Color(0xFF17213A)
-        ),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 8.dp)
-    ) {
+    Button(onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected) Color(0xFF123D68) else Color(0xFF0B1425),
+            contentColor = if (selected) Cyan else Muted),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 9.dp),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = if (selected) 5.dp else 0.dp)) {
         icon()
-        Text(" $label", fontSize = 10.sp, maxLines = 1)
+        Text(" $label", fontSize = 10.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
 
 @Composable
 private fun SettingRow(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Muted, fontSize = 11.sp)
+    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF14233C)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF263D60))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(subtitle, color = Muted, fontSize = 10.sp)
+            }
+            Switch(checked = checked, onCheckedChange = onChecked)
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
     }
 }
