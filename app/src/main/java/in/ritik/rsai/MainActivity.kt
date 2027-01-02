@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private lateinit var photoSharePicker: ActivityResultLauncher<String>
     private lateinit var photoDeletePicker: ActivityResultLauncher<String>
+    private lateinit var smsContactPicker: ActivityResultLauncher<Void?>
     private var speechRate = 1.0f
     private var speechPitch = 1.0f
     private var availableVoices by mutableStateOf<List<VoiceOption>>(emptyList())
@@ -112,6 +113,26 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(Intent.ACTION_DELETE, uri).apply { type = "image/*" })
                     speak("Android की पुष्टि स्क्रीन खुलेगी। डिलीट करने से पहले फोटो जाँच लें।")
                 } catch (_: Exception) { speak("इस फोटो के लिए Android डिलीट स्क्रीन नहीं खुल पाई।") }
+            }
+        }
+        smsContactPicker = registerForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+            if (uri != null) {
+                try {
+                    val numberUri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+                    val cursor = contentResolver.query(numberUri, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                        android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?", arrayOf(uri.lastPathSegment), null)
+                    val number = cursor?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    if (number.isNullOrBlank()) {
+                        speak("इस संपर्क का फोन नंबर नहीं मिला।")
+                    } else {
+                        val body = getSharedPreferences("rs_ai_sms_draft", Context.MODE_PRIVATE).getString("message", "").orEmpty()
+                        val sms = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + android.net.Uri.encode(number))).putExtra("sms_body", body)
+                        startActivity(sms)
+                        speak("SMS तैयार है। नंबर और मैसेज जाँचकर Send दबाएँ।")
+                    }
+                } catch (_: Exception) { speak("SMS लिखने की स्क्रीन नहीं खुल पाई।") }
+            } else {
+                speak("संपर्क नहीं चुना गया।")
             }
         }
         val savedAudioPrefs = getSharedPreferences("rs_ai_app_settings", Context.MODE_PRIVATE)
@@ -663,6 +684,17 @@ class MainActivity : ComponentActivity() {
                     .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, "RS AI Reminder"), "Calendar में reminder का समय चुनें और सेव करें")
             }
             // Open a named WhatsApp chat and type the requested draft using the user's explicitly enabled Accessibility Service.
+            // Generic message command means SMS; user chooses the contact and confirms sending.
+            q.contains(" को मैसेज भेजो कि ") || q.contains(" को sms भेजो कि ") -> {
+                val match = Regex("(?i)^(.+?) को (?:मैसेज|sms) भेजो कि (.+)$").matchEntire(input.trim())
+                    ?: return "इस तरह बोलें: राहुल को मैसेज भेजो कि मैं पहुँच गया हूँ।"
+                val contact = match.groupValues[1].trim()
+                val message = match.groupValues[2].trim()
+                if (contact.isBlank() || message.isBlank()) return "संपर्क का नाम और मैसेज दोनों बोलें।"
+                getSharedPreferences("rs_ai_sms_draft", Context.MODE_PRIVATE).edit().putString("contact", contact).putString("message", message).apply()
+                smsContactPicker.launch(null)
+                return "$contact का संपर्क चुनें। SMS ड्राफ्ट खुलेगा; भेजने से पहले जाँचकर Send दबाएँ।"
+            }
             q.contains(" को whatsapp पर मैसेज भेजो कि ") || q.contains(" को व्हाट्सएप पर मैसेज भेजो कि ") -> {
                 val match = Regex("(?i)^(.+?) को (?:whatsapp|व्हाट्सएप) पर मैसेज भेजो कि (.+)$").matchEntire(input.trim())
                     ?: return "इस तरह बोलें: राहुल को WhatsApp पर मैसेज भेजो कि मैं पहुँच गया हूँ।"
