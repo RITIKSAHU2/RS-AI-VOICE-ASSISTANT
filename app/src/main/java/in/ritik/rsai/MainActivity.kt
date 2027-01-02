@@ -684,6 +684,26 @@ class MainActivity : ComponentActivity() {
                     .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, "RS AI Reminder"), "Calendar में reminder का समय चुनें और सेव करें")
             }
             // Open a named WhatsApp chat and type the requested draft using the user's explicitly enabled Accessibility Service.
+            // Instagram DM draft: Instagram opens its share/recipient flow; the user chooses the recipient and sends manually.
+            q.contains(" को instagram पर मैसेज भेजो कि ") || q.contains(" को इंस्टाग्राम पर मैसेज भेजो कि ") -> {
+                val match = Regex("(?i)^(.+?) को (?:instagram|इंस्टाग्राम) पर मैसेज भेजो कि (.+)$").matchEntire(input.trim())
+                    ?: return "इस तरह बोलें: राहुल को Instagram पर मैसेज भेजो कि नमस्ते।"
+                val contact = match.groupValues[1].trim()
+                val message = match.groupValues[2].trim()
+                if (contact.isBlank() || message.isBlank()) return "नाम और मैसेज दोनों बोलें।"
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, message)
+                    setPackage("com.instagram.android")
+                }
+                return try {
+                    startActivity(share)
+                    "$contact के लिए Instagram शेयर स्क्रीन खुली है। DM में सही व्यक्ति चुनें, मैसेज जाँचें और Send खुद दबाएँ।"
+                } catch (_: Exception) {
+                    openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.instagram.android"), "Instagram")
+                    "Instagram खुल गया। $contact की चैट खोलकर मैसेज खुद पेस्ट करें और जाँचकर भेजें।"
+                }
+            }
             // Generic message command means SMS; user chooses the contact and confirms sending.
             q.contains(" को मैसेज भेजो कि ") || q.contains(" को sms भेजो कि ") -> {
                 val match = Regex("(?i)^(.+?) को (?:मैसेज|sms) भेजो कि (.+)$").matchEntire(input.trim())
