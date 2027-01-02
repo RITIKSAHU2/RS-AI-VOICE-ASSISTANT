@@ -663,7 +663,9 @@ class MainActivity : ComponentActivity() {
                     .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, "RS AI Reminder"), "Calendar में reminder का समय चुनें और सेव करें")
             }
             // Open a named WhatsApp chat and type the requested draft using the user's explicitly enabled Accessibility Service.
-            Regex("(?i)^(.+?) को (?:whatsapp|व्हाट्सएप) पर मैसेज भेजो कि (.+)$").matchEntire(input.trim())?.let { match ->
+            q.contains(" को whatsapp पर मैसेज भेजो कि ") || q.contains(" को व्हाट्सएप पर मैसेज भेजो कि ") -> {
+                val match = Regex("(?i)^(.+?) को (?:whatsapp|व्हाट्सएप) पर मैसेज भेजो कि (.+)$").matchEntire(input.trim())
+                    ?: return "इस तरह बोलें: राहुल को WhatsApp पर मैसेज भेजो कि मैं पहुँच गया हूँ।"
                 val contact = match.groupValues[1].trim()
                 val message = match.groupValues[2].trim()
                 if (contact.isBlank() || message.isBlank()) return "नाम और मैसेज दोनों बोलें।"
