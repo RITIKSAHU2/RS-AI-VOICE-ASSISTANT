@@ -290,68 +290,14 @@ class MainActivity : ComponentActivity() {
             q.contains("पूरे हुए टास्क साफ करो") || q.contains("clear completed tasks")) {
             return "यह टास्क प्रबंधन MY DISCIPLINE ऐप में करें।"
         }
-        if (q.startsWith("टास्क priority ") || q.startsWith("task priority ")) {
-            val parts = input.trim().split(Regex("\\s+"), limit = 4)
-            val n = parts.getOrNull(2)?.toIntOrNull()
-            val priority = parts.getOrNull(3)?.lowercase(Locale.ROOT)
-            if (n == null || n !in 1..taskList.size || priority !in listOf("high", "medium", "low", "उच्च", "मध्यम", "कम")) return "कमांड: टास्क priority 1 high"
-            val key = taskList[n - 1]
-            val item = taskMeta.optJSONObject(key) ?: JSONObject()
-            item.put("priority", when (priority) { "high", "उच्च" -> "High"; "medium", "मध्यम" -> "Medium"; else -> "Low" })
-            taskMeta.put(key, item); saveTaskMeta()
-            return "टास्क $n की priority ${item.getString("priority")} कर दी गई।"
-        }
-        if (q.startsWith("टास्क category ") || q.startsWith("task category ")) {
-            val parts = input.trim().split(Regex("\\s+"), limit = 4)
-            val n = parts.getOrNull(2)?.toIntOrNull()
-            val category = parts.getOrNull(3)?.trim().orEmpty()
-            if (n == null || n !in 1..taskList.size || category.isBlank()) return "कमांड: टास्क category 1 Study"
-            val item = taskMeta.optJSONObject(taskList[n - 1]) ?: JSONObject()
-            item.put("category", category.take(40)); taskMeta.put(taskList[n - 1], item); saveTaskMeta()
-            return "टास्क $n की category सेव हो गई: ${category.take(40)}"
-        }
-        if (q.startsWith("टास्क deadline ") || q.startsWith("task deadline ")) {
-            val parts = input.trim().split(Regex("\\s+"), limit = 4)
-            val n = parts.getOrNull(2)?.toIntOrNull()
-            val due = parts.getOrNull(3)?.trim().orEmpty()
-            if (n == null || n !in 1..taskList.size || !due.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return "कमांड: टास्क deadline 1 2027-01-05 (YYYY-MM-DD)"
-            val item = taskMeta.optJSONObject(taskList[n - 1]) ?: JSONObject()
-            item.put("deadline", due); taskMeta.put(taskList[n - 1], item); saveTaskMeta()
-            return "टास्क $n की तारीख सेव हो गई: $due"
-        }
-        if (q.contains("टास्क की जानकारी दिखाओ") || q.contains("show task details")) {
-            return if (taskList.isEmpty()) "अभी कोई pending task नहीं है।" else taskList.mapIndexed { i, task ->
-                val m = taskMeta.optJSONObject(task) ?: JSONObject()
-                "${i + 1}. $task; priority ${m.optString("priority", "Not set")}; category ${m.optString("category", "General")}; deadline ${m.optString("deadline", "Not set")}"
-            }.joinToString("। ")
-        }
-        if (q.startsWith("category के टास्क ") || q.startsWith("show category ")) {
-            val category = input.substringAfter(" ").substringAfter(" ").trim()
-            if (category.isBlank()) return "कमांड: show category Study"
-            val matches = taskList.mapIndexedNotNull { i, task ->
-                if (taskMeta.optJSONObject(task)?.optString("category", "").equals(category, true)) "${i + 1}. $task" else null
-            }
-            return if (matches.isEmpty()) "$category category में कोई task नहीं मिला।" else matches.joinToString("। ")
-        }
-        // Task maintenance: rename and search without changing task numbering.
-        if (q.startsWith("टास्क का नाम बदलो ") || q.startsWith("rename task ")) {
-            val prefix = if (q.startsWith("टास्क का नाम बदलो ")) "टास्क का नाम बदलो " else "rename task "
-            val rest = input.substring(prefix.length).trim()
-            val number = rest.substringBefore(" ").toIntOrNull()
-            val replacement = rest.substringAfter(" ", "").trim().replace("\u001E", " ").replace("\u001F", " ")
-            if (number == null || number !in 1..taskList.size || replacement.isBlank()) return "कमांड: rename task 1 नया task नाम"
-            val old = taskList[number - 1]
-            taskList[number - 1] = replacement.take(160)
-            featurePrefs.edit().putString("voice_tasks", taskList.joinToString("\u001E")).apply()
-            return "टास्क $number का नाम '$old' से बदलकर '${taskList[number - 1]}' कर दिया।"
-        }
-        if (q.startsWith("टास्क खोजो ") || q.startsWith("search task ")) {
-            val term = input.substringAfter(" ").substringAfter(" ").trim()
-            if (term.isBlank()) return "कमांड: search task assignment"
-            val matches = taskList.mapIndexedNotNull { i, task ->
-                if (task.contains(term, true)) "${i + 1}. $task" else null
-            }
-            return if (matches.isEmpty()) "इस शब्द से मिलता कोई pending task नहीं मिला।" else "मिले हुए टास्क: " + matches.joinToString("। ")
+        if (q.contains("टास्क priority") || q.contains("task priority") ||
+            q.contains("टास्क category") || q.contains("task category") ||
+            q.contains("टास्क deadline") || q.contains("task deadline") ||
+            q.contains("टास्क की जानकारी दिखाओ") || q.contains("show task details") ||
+            q.contains("category के टास्क") || q.contains("show category") ||
+            q.contains("टास्क का नाम बदलो") || q.contains("rename task") ||
+            q.contains("टास्क खोजो") || q.contains("search task")) {
+            return openExternal(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.ritik.mydiscipline"), "MY DISCIPLINE")
         }
         // Named-note maintenance.
         if (q.contains("मेरे नाम वाले नोट दिखाओ") || q.contains("list named notes")) {
