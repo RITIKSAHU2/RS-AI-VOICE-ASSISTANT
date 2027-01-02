@@ -587,9 +587,11 @@ class MainActivity : ComponentActivity() {
             }
             // App-specific actions: prepare drafts/searches, but leave final sending or posting to the user.
             q.startsWith("whatsapp पर मैसेज लिखो ") || q.startsWith("whatsapp message ") || q.startsWith("व्हाट्सएप पर मैसेज लिखो ") -> {
-                val message = input.substringAfter("मैसेज लिखो ", "").ifBlank {
-                    input.substringAfter("whatsapp message ", "")
-                }.trim()
+                val message = when {
+                    q.startsWith("whatsapp पर मैसेज लिखो ") -> input.substringAfter("whatsapp पर मैसेज लिखो ").trim()
+                    q.startsWith("व्हाट्सएप पर मैसेज लिखो ") -> input.substringAfter("व्हाट्सएप पर मैसेज लिखो ").trim()
+                    else -> input.substringAfter("whatsapp message ").trim()
+                }
                 if (message.isBlank()) "WhatsApp पर क्या मैसेज लिखना है?"
                 else {
                     val share = Intent(Intent.ACTION_SEND).apply {
@@ -618,9 +620,13 @@ class MainActivity : ComponentActivity() {
             }
             q.startsWith("chrome में ") || q.startsWith("क्रोम में ") -> {
                 val raw = input.substringAfter("में ").trim()
-                if (raw.isBlank()) "Chrome में कौन-सी वेबसाइट खोलनी है?"
+                    .replace(Regex("(?i)\\s*(खोलो|open)$"), "").trim()
+                if (raw.isBlank()) "Chrome में कौन-सी वेबसाइट या क्या खोजना है?"
                 else {
-                    val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+                    val hasScheme = raw.startsWith("http://", true) || raw.startsWith("https://", true)
+                    val looksLikeDomain = raw.matches(Regex("(?i)[a-z0-9-]+(\\.[a-z0-9-]+)+(?:/.*)?"))
+                    val url = if (hasScheme) raw else if (looksLikeDomain) "https://$raw"
+                        else "https://www.google.com/search?q=" + android.net.Uri.encode(raw)
                     val chrome = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage("com.android.chrome")
                     if (chrome.resolveActivity(packageManager) != null) openExternal(chrome, "Chrome में $raw")
                     else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)), "Browser में $raw")
@@ -637,7 +643,8 @@ class MainActivity : ComponentActivity() {
                 else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.instagram.com/" + android.net.Uri.encode(username) + "/")), "Instagram प्रोफाइल")
             }
             q.startsWith("रास्ता बताओ ") || q.startsWith("नेविगेशन शुरू करो ") -> {
-                val destination = input.substringAfter(" ").trim()
+                val prefix = if (q.startsWith("रास्ता बताओ ")) "रास्ता बताओ " else "नेविगेशन शुरू करो "
+                val destination = input.substringAfter(prefix).trim()
                 if (destination.isBlank()) "कहाँ जाना है?"
                 else openExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + android.net.Uri.encode(destination))), "Maps Navigation")
             }
