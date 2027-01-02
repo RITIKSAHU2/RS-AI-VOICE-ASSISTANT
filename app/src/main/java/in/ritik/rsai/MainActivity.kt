@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -41,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
@@ -1210,6 +1212,10 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
         }
     }
 
+    BackHandler(enabled = currentPage != "Home") {
+        currentPage = "Home"
+    }
+
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Night) {
             Column(
@@ -1223,9 +1229,21 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text("RITIK APP STUDIO", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("RS AI", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (currentPage != "Home") {
+                            Button(
+                                onClick = { currentPage = "Home" },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF243653))
+                            ) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "वापस जाएँ")
+                            }
+                            Spacer(Modifier.size(8.dp))
+                        }
+                        Column {
+                            Text("RITIK APP STUDIO", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("RS AI", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
                     Text("SMART ASSISTANT", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
