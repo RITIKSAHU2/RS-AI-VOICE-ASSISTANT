@@ -1206,23 +1206,27 @@ private fun RsAiApp(onProcessCommand: (String) -> String, onAskAi: (String, Stri
                     })
                     "AI Chat" -> AiChatPage(onSpeak = onSpeak, onAskAi = onAskAi, onCheckAi = onCheckAi, speechLanguage = speechLanguage)
                     else -> HomePage(
-                        assistantOn = assistantOn,
-                        listening = listening,
-                        recognizedText = recognizedText,
-                        onTalk = {
-                            if (assistantOn) {
-                                listening = true
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "RS AI से बोलकर पूछें")
+                        wakeWordOn = wakeWordOn,
+                        onWakeWordChange = { enabled ->
+                            if (!enabled) {
+                                context.stopService(Intent(context, WakeWordService::class.java))
+                                wakeWordOn = false
+                                appPrefs.edit().putBoolean("wake_word_on", false).apply()
+                            } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                                 try {
-                                    speechLauncher.launch(intent)
+                                    context.startForegroundService(Intent(context, WakeWordService::class.java))
+                                    wakeWordOn = true
+                                    appPrefs.edit().putBoolean("wake_word_on", true).apply()
                                 } catch (_: Exception) {
-                                    listening = false
-                                    recognizedText = "इस फ़ोन में Speech Recognition उपलब्ध नहीं है।"
+                                    wakeWordOn = false
+                                    appPrefs.edit().putBoolean("wake_word_on", false).apply()
                                 }
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         }
                     )
@@ -1301,64 +1305,47 @@ private fun TasksPage(
 
 @Composable
 private fun HomePage(
-    assistantOn: Boolean,
-    listening: Boolean,
-    recognizedText: String,
-    onTalk: () -> Unit
+    wakeWordOn: Boolean,
+    onWakeWordChange: (Boolean) -> Unit
 ) {
-    val orbScale by animateFloatAsState(
-        targetValue = if (listening) 1.10f else 1.0f,
-        animationSpec = tween(durationMillis = 420),
-        label = "rs_ai_orb_scale"
-    )
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(10.dp))
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 42.dp)
+    ) {
         Box(
-            modifier = Modifier.size(178.dp).graphicsLayer(scaleX = orbScale, scaleY = orbScale).background(
-                Brush.radialGradient(listOf(Color(0xFFB9F8FF), Color(0xFF4A8DFF), Color(0xFF7139C9), Color.Transparent)),
+            modifier = Modifier.size(190.dp).background(
+                Brush.radialGradient(
+                    if (wakeWordOn) listOf(Color(0xFFB9F8FF), Color(0xFF4A8DFF), Color(0xFF7139C9), Color.Transparent)
+                    else listOf(Color(0xFF596273), Color(0xFF30394B), Color(0xFF18233D), Color.Transparent)
+                ),
                 CircleShape
             ),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier.size(120.dp).background(
-                    Brush.linearGradient(listOf(Color(0xFF8DEBFF), Color(0xFFB18BFF), Color(0xFFFFB6D9))),
-                    CircleShape
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Mic, contentDescription = "RS AI microphone", tint = Color.White, modifier = Modifier.size(52.dp))
-            }
+            Icon(
+                Icons.Default.Mic,
+                contentDescription = "RS AI",
+                tint = if (wakeWordOn) Color.White else Muted,
+                modifier = Modifier.size(64.dp)
+            )
         }
-        Spacer(Modifier.height(14.dp))
-        Text(if (listening) "LISTENING…" else "YOUR SMART VOICE ASSISTANT", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Panel)
-        ) {
-            Column(Modifier.padding(17.dp)) {
-                Text("RS AI", color = Gold, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(recognizedText, color = Color.White, fontSize = 16.sp)
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = onTalk,
-            enabled = assistantOn,
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2766C8), disabledContainerColor = Color.DarkGray),
-            modifier = Modifier.fillMaxWidth().height(56.dp)
-        ) {
-            Icon(Icons.Default.Mic, contentDescription = null)
-            Text("  TAP TO TALK", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(if (assistantOn) "Assistant is ON" else "Assistant is OFF", color = if (assistantOn) Cyan else Muted, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
-        Text("Hindi speech input • Hindi voice response", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(24.dp))
+        Text("RS AI", color = Gold, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (wakeWordOn) "RS चालू है • Hey RS सुन रहा है" else "RS बंद है",
+            color = if (wakeWordOn) Cyan else Muted,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(22.dp))
+        SettingRow(
+            title = "RS ON / OFF",
+            subtitle = "Hey RS voice assistant चालू या बंद करें",
+            checked = wakeWordOn,
+            onChecked = onWakeWordChange
+        )
     }
 }
 
